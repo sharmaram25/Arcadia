@@ -1,5 +1,5 @@
 import type { GameFactory } from '../core/types';
-import { C, Particles, clamp, makeBackdrop, stars, text } from '../core/draw';
+import { C, Particles, Popups, Rings, clamp, makeBackdrop, stars, text, vignetteSoft } from '../core/draw';
 
 interface Gate { x: number; gapY: number; gap: number; drift: number; phase: number; passed: boolean }
 
@@ -11,7 +11,9 @@ const glide: GameFactory = (api) => {
   let gates: Gate[] = [];
   let started = false, dead = false, deadT = 0, t = 0, speed = SPEED0;
   const trail: number[] = [];
-  const fx = new Particles(250, 600);
+  const fx = new Particles(300, 600);
+  const rings = new Rings();
+  const pops = new Popups();
   const far = makeBackdrop(w, h, g => {
     const grd = g.createLinearGradient(0, 0, 0, h);
     grd.addColorStop(0, '#05060f'); grd.addColorStop(1, '#0b0718');
@@ -34,18 +36,20 @@ const glide: GameFactory = (api) => {
 
   const crash = () => {
     if (dead) return;
-    dead = true; sfx.hit(); api.shake(12);
+    dead = true; sfx.hit(); api.shake(12); api.hitstop(0.08); api.flash('#ff4fa3', 0.25);
     fx.burst(ship.x, ship.y, 40, C.cyan, 260, 0.9, 3);
+    fx.sparks(ship.x, ship.y, 16, '#ffffff', 320, 0.4);
+    rings.add(ship.x, ship.y, C.pink, 60, 0.4, 4);
   };
 
   return {
     update(dt) {
       t += dt;
-      fx.update(dt);
+      fx.update(dt); rings.update(dt); pops.update(dt);
       if (dead) {
         deadT += dt;
         ship.vy += GRAV * dt; ship.y = Math.min(h + 40, ship.y + ship.vy * dt);
-        if (deadT > 0.9) api.gameOver({ message: `${api.score} gates` });
+        if (deadT > 0.9) api.gameOver({ message: `${api.score} gates`, stats: { gates: api.score } });
         return;
       }
       if (input.action() || input.pressed('up')) {
@@ -63,7 +67,14 @@ const glide: GameFactory = (api) => {
       for (const gt of gates) {
         gt.x -= speed * dt;
         const gy = gt.gapY + Math.sin(t * 1.6 + gt.phase) * gt.drift;
-        if (!gt.passed && gt.x + GATE_W < ship.x) { gt.passed = true; api.addScore(1); sfx.blip(); }
+        if (!gt.passed && gt.x + GATE_W < ship.x) {
+          gt.passed = true; api.addScore(1);
+          const margin = Math.min(ship.y - (gy - gt.gap / 2), (gy + gt.gap / 2) - ship.y);
+          if (api.score % 10 === 0) { sfx.levelUp(); rings.add(gt.x + GATE_W, gy, C.yellow, 120, 0.5, 4); pops.add(w / 2, 90, `${api.score}!`, C.yellow, 16); }
+          else if (margin < 22) { sfx.coin(); pops.add(ship.x + 20, ship.y - 20, 'CLOSE!', C.pink, 10, 0.6); fx.sparks(ship.x, ship.y, 8, C.pink, 200, 0.3); }
+          else sfx.blip();
+          fx.sparks(gt.x + GATE_W, gy, 6, C.cyan, 160, 0.3, 0, 1.2);
+        }
         // forgiving hitbox: circle vs rects, shrunk by 3px
         const r = ship.r - 3;
         if (ship.x + r > gt.x && ship.x - r < gt.x + GATE_W) {
@@ -72,6 +83,7 @@ const glide: GameFactory = (api) => {
       }
       if (gates[0].x < -GATE_W) { gates.shift(); addGate(gates[gates.length - 1].x + SPACING); }
       if (ship.y > h - 12 || ship.y < -30) crash();
+      api.intensity(0.4 + Math.min(0.55, api.score / 60));
     },
 
     render(g) {
@@ -114,9 +126,10 @@ const glide: GameFactory = (api) => {
         g.fillStyle = '#ffffff'; g.fillRect(2, -2, 4, 4);
         g.restore();
       }
-      fx.render(g);
+      fx.render(g); rings.render(g); pops.render(g);
+      vignetteSoft(g, w, h, 0.4);
 
-      text(g, api.score, w / 2, 40, { size: 32, align: 'center', color: C.white });
+      text(g, api.score, w / 2, 40, { size: 32, align: 'center', color: C.white, shadow: true });
       if (!started && !dead) text(g, 'TAP / SPACE TO FLAP', w / 2, h * 0.62, { size: 10, align: 'center', color: C.dim });
     },
   };

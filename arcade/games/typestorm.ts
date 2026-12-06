@@ -1,5 +1,5 @@
 import type { GameFactory } from '../core/types';
-import { C, Particles, makeBackdrop, stars, text } from '../core/draw';
+import { C, Particles, Popups, Rings, makeBackdrop, stars, text, vignetteSoft } from '../core/draw';
 
 const SHORT = 'arc byte code data echo flux grid hack jolt key lag loop node null ping port ram rom run sync tick wave zap bit bot cpu dot fan gem hex ink jet lux map net orb pix ray set tab vim web zip bug cap dev git log mux pod'.split(' ');
 const MID = 'pixel vector arcade neon laser sprite canvas buffer cursor kernel socket packet render shader script toggle signal stream syntax thread binary cipher crypto docker filter glitch matrix module object parser plasma portal python quartz router server tensor uplink vertex widget joystick quantum'.split(' ');
@@ -16,7 +16,9 @@ const typestorm: GameFactory = (api) => {
   let lives = 3, wave = 1, spawnT = 0.5, spawned = 0, combo = 0, bestCombo = 0;
   let chars = 0, misses = 0, dead = false, deadT = 0, flash = 0;
   const beams: Beam[] = [];
-  const fx = new Particles(500, 120);
+  const fx = new Particles(600, 120);
+  const rings = new Rings();
+  const pops = new Popups();
   const bg = makeBackdrop(w, h, g => {
     g.fillStyle = '#07060d'; g.fillRect(0, 0, w, h);
     stars(g, w, GROUND, 90, api.rnd);
@@ -39,8 +41,13 @@ const typestorm: GameFactory = (api) => {
     const cx = wd.x + wd.s.length * 6.5, cy = wd.y;
     beams.push({ x: cx, y: cy, t: 0.15 });
     fx.burst(cx, cy, 10 + wd.s.length * 3, C.pink, 200, 0.7, 2);
+    fx.sparks(cx, cy, 6 + wd.s.length, '#ffffff', 300, 0.35);
+    rings.add(cx, cy, C.pink, 20 + wd.s.length * 6, 0.3, 3);
     combo++; bestCombo = Math.max(bestCombo, combo);
-    api.addScore(wd.s.length * 10 * Math.min(1 + Math.floor(combo / 5), 5));
+    const pts = wd.s.length * 10 * Math.min(1 + Math.floor(combo / 5), 5);
+    api.addScore(pts);
+    pops.add(cx, cy - 16, `+${pts}`, combo >= 5 ? C.yellow : C.white, 11, 0.6);
+    if (wd.s.length >= 8) { api.hitstop(0.04); api.shake(4); }
     words = words.filter(o => o !== wd);
     target = null;
     sfx.shoot();
@@ -48,11 +55,14 @@ const typestorm: GameFactory = (api) => {
 
   return {
     update(dt) {
-      fx.update(dt);
+      fx.update(dt); rings.update(dt); pops.update(dt);
       for (const b of beams) b.t -= dt;
       while (beams.length && beams[0].t <= 0) beams.shift();
       flash = Math.max(0, flash - dt);
-      if (dead) { deadT += dt; if (deadT > 1.2) api.gameOver({ message: `Wave ${wave} · ${Math.round(chars / 5 / Math.max(api.time / 60, 0.1))} WPM` }); return; }
+      const wpm = Math.round(chars / 5 / Math.max(api.time / 60, 0.1));
+      if (dead) { deadT += dt; if (deadT > 1.2) api.gameOver({ message: `Wave ${wave} · ${wpm} WPM`, stats: { wpm: api.time > 20 ? wpm : 0, wave, combo: bestCombo } }); return; }
+      const low = words.reduce((m, o) => Math.max(m, o.y), 0);
+      api.intensity(0.4 + Math.min(0.55, low / GROUND * 0.5 + wave * 0.03));
 
       if (input.codesPressed.includes('Backspace') && target) { target.typed = 0; target = null; sfx.blip(); }
       for (const ch of input.typed) {
@@ -73,7 +83,7 @@ const typestorm: GameFactory = (api) => {
       for (const wd of words) {
         wd.y += wd.vy * dt * (wd === target ? 0.85 : 1);
         if (wd.y >= GROUND - 4) {
-          lives--; combo = 0; api.shake(10); sfx.hit();
+          lives--; combo = 0; api.shake(12); sfx.hit(); api.flash('#ff8a3d', 0.25); rings.add(wd.x + wd.s.length * 6, GROUND, C.orange, 80, 0.4, 4);
           fx.burst(wd.x + wd.s.length * 6, GROUND, 30, C.orange, 180, 0.8, 3);
           if (wd === target) target = null;
           wd.y = 9999;
@@ -106,8 +116,10 @@ const typestorm: GameFactory = (api) => {
         g.fillText(wd.s, wd.x, wd.y);
         if (done) { g.fillStyle = C.pink; g.fillText(done, wd.x, wd.y); }
       }
-      fx.render(g);
+      fx.render(g); rings.render(g); pops.render(g);
+      vignetteSoft(g, w, h, 0.35);
       if (flash > 0) { g.fillStyle = `rgba(255,90,95,${flash})`; g.fillRect(0, 0, w, h); }
+      text(g, `${Math.round(chars / 5 / Math.max(api.time / 60, 0.1))} WPM`, w / 2, 14, { size: 9, color: C.dim, align: 'center' });
 
       text(g, `WAVE ${wave}`, 14, h - 30, { size: 10, color: C.dim });
       text(g, 'SHIELD', w - 120, h - 30, { size: 8, color: C.dim });

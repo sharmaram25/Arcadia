@@ -1,9 +1,11 @@
-import { Input } from './input';
+import { Input, type Btn } from './input';
 import { sfx } from './audio';
+import { pollPad } from './gamepad';
 import type { EndInfo, Game, GameAPI, GameFactory } from './types';
 
 const STEP = 1 / 60;
 const MAX_STEPS = 5; // avoid spiral-of-death after long frames
+const BTNS: Btn[] = ['left', 'right', 'up', 'down', 'a', 'b'];
 
 export function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -23,14 +25,34 @@ export interface RunnerOpts {
   best: number;
   daily: boolean;
   textInput?: boolean;
+  /** Bloom strength 0..1 (0 disables). Games on light backgrounds lower it. */
+  glow?: number;
+  /** 0 disables screen shake (reduce-motion), 1 is default. */
+  shake?: number;
   onScore: (score: number) => void;
   onEnd: (score: number, info: EndInfo, seconds: number) => void;
+  onPadStart?: () => void;
+  onIntensity?: (v: number) => void;
+}
+
+/** Detect ctx.filter support once (Safari < 18 silently ignores it). */
+let filterOk: boolean | null = null;
+function canFilter() {
+  if (filterOk === null) {
+    try {
+      const t = document.createElement('canvas').getContext('2d')!;
+      t.filter = 'blur(2px)';
+      filterOk = t.filter === 'blur(2px)';
+    } catch { filterOk = false; }
+  }
+  return filterOk;
 }
 
 /**
- * Drives a single game: fixed-timestep simulation, interpolation-free rendering,
- * DPR-aware canvas, input routing and pause semantics. When paused the rAF loop
- * is fully stopped, so an idle tab costs zero CPU.
+ * Drives a single game: fixed-timestep simulation, DPR-aware canvas, input
+ * routing (keyboard, pointer, touch, gamepad), pause semantics and the shared
+ * "feel" layer — trauma shake, hit-stop, slow-mo, flash and a bloom pass.
+ * When paused the rAF loop is fully stopped, so an idle tab costs zero CPU.
  */
 export class Runner {
   readonly input = new Input();
@@ -43,11 +65,28 @@ export class Runner {
   private score = 0;
   private ended = false;
   private paused = false;
-  private shakeAmt = 0;
   private k = 1; // backing pixels per game unit
   private displayScale = 1;
   private rnd: () => number;
   private disposed = false;
+
+  // feel
+  private trauma = 0;
+  private phase = [0, 0, 0];
+  private freeze = 0;
+  private slowScale = 1;
+  private slowT = 0;
+  private flashC = '#fff';
+  private flashA = 0;
+  private lowFx = false;
+  private workEma = 4;
+  private slowFrames = 0;
+
+  // bloom buffers
+  private bc: HTMLCanvasElement | null = null;
+  private bg: CanvasRenderingContext2D | null = null;
+  private bc2: HTMLCanvasElement | null = null;
+  private bg2: CanvasRenderingContext2D | null = null;
 
   constructor(private canvas: HTMLCanvasElement, private factory: GameFactory, private opts: RunnerOpts) {
     const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
@@ -61,7 +100,8 @@ export class Runner {
   }
 
   private boot() {
-    this.score = 0; this.time = 0; this.ended = false; this.acc = 0; this.shakeAmt = 0;
+    this.score = 0; this.time = 0; this.ended = false; this.acc = 0;
+    this.trauma = 0; this.freeze = 0; this.slowT = 0; this.slowScale = 1; this.flashA = 0;
     this.rnd = mulberry32(this.opts.seed);
     this.input.reset();
     const self = this;
@@ -70,6 +110,7 @@ export class Runner {
       rnd: () => self.rnd(),
       rndInt: (a, b) => a + Math.floor(self.rnd() * (b - a + 1)),
       pick: arr => arr[Math.floor(self.rnd() * arr.length)],
+      shuffle: arr => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(self.rnd() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; },
       get score() { return self.score; },
       setScore(n) { n = Math.max(0, Math.floor(n)); if (n !== self.score) { self.score = n; self.opts.onScore(n); } },
       addScore(n) { api.setScore(self.score + n); },
@@ -81,7 +122,17 @@ export class Runner {
         self.ended = true;
         self.opts.onEnd(self.score, info, self.time);
       },
-      shake(i) { self.shakeAmt = Math.max(self.shakeAmt, i); },
+      shake(i) {
+        const s = self.opts.shake ?? 1;
+        if (!s) return;
+        if (self.trauma < 0.5) self.phase = [Math.random() * 99, Math.random() * 99, Math.random() * 99];
+        self.trauma = Math.min(28, Math.max(self.trauma, i * s) + i * s * 0.25);
+      },
+      hitstop(s) { if ((self.opts.shake ?? 1) > 0) self.freeze = Math.min(0.14, Math.max(self.freeze, s)); },
+      slowmo(scale, s) { self.slowScale = Math.max(0.05, Math.min(1, scale)); self.slowT = s; },
+      flash(color = '#ffffff', strength = 0.5) { self.flashC = color; self.flashA = Math.max(self.flashA, Math.min(1, strength) * ((self.opts.shake ?? 1) > 0 ? 1 : 0.4)); },
+      intensity(v) { self.opts.onIntensity?.(v); },
+      get lowFx() { return self.lowFx; },
     };
     this.game?.destroy?.();
     this.game = this.factory(api);
@@ -92,6 +143,12 @@ export class Runner {
     if (best !== undefined) this.opts.best = best;
     this.boot();
     this.resume();
+  }
+
+  setFx(o: { glow?: number; shake?: number }) {
+    if (o.glow !== undefined) this.opts.glow = o.glow;
+    if (o.shake !== undefined) this.opts.shake = o.shake;
+    if (this.paused && this.game) this.draw(0);
   }
 
   /**
@@ -108,7 +165,8 @@ export class Runner {
     this.k = k;
     this.canvas.width = cw;
     this.canvas.height = ch;
-    if (this.game) this.draw();
+    this.bc = null; // bloom buffers re-created at the new size
+    if (this.game) this.draw(0);
   }
 
   start() { this.paused = false; this.kick(); }
@@ -119,7 +177,7 @@ export class Runner {
     this.input.reset();
     cancelAnimationFrame(this.raf);
     this.raf = 0;
-    this.draw(); // keep last frame visible
+    this.draw(0); // keep last frame visible
   }
 
   resume() {
@@ -129,6 +187,7 @@ export class Runner {
 
   get isPaused() { return this.paused; }
   get isEnded() { return this.ended; }
+  get isLowFx() { return this.lowFx; }
 
   private kick() {
     if (this.raf || this.disposed) return;
@@ -136,38 +195,125 @@ export class Runner {
     this.raf = requestAnimationFrame(this.frame);
   }
 
+  private pollPad() {
+    const s = pollPad();
+    if (!s.connected) return;
+    for (const b of BTNS) this.input.sourceSet('pad', b, s.btn[b]);
+    if (s.hit.has('start')) this.opts.onPadStart?.();
+  }
+
   private frame = (now: number) => {
     this.raf = 0;
     if (this.paused || this.disposed) return;
-    this.acc += Math.min((now - this.last) / 1000, 0.25);
+    const t0 = performance.now();
+    const real = Math.min((now - this.last) / 1000, 0.25);
     this.last = now;
+    this.pollPad();
+
+    if (this.freeze > 0) { this.freeze -= real; }
+    else {
+      let scale = 1;
+      if (this.slowT > 0) { this.slowT -= real; scale = this.slowScale; }
+      this.acc += real * scale;
+    }
     let steps = 0;
     // After game over we keep simulating briefly so explosions finish, but
     // the game is told nothing new; games should ignore input once ended.
-    while (this.acc >= STEP && steps < MAX_STEPS) {
+    while (this.acc >= STEP && steps < MAX_STEPS && this.freeze <= 0) {
       this.game!.update(STEP);
-      this.input.endStep();
+      this.input.endStep(STEP);
       if (!this.ended) this.time += STEP;
       this.acc -= STEP;
       steps++;
     }
     if (steps === MAX_STEPS) this.acc = 0;
-    this.draw();
+    this.draw(real);
+
+    // Adaptive quality: if simulation+render work stays heavy, drop bloom.
+    const work = performance.now() - t0;
+    this.workEma += (work - this.workEma) * 0.05;
+    if (!this.lowFx) {
+      if (this.workEma > 10 || real > 0.04) this.slowFrames++; else this.slowFrames = Math.max(0, this.slowFrames - 2);
+      if (this.slowFrames > 120) this.lowFx = true;
+    }
     this.raf = requestAnimationFrame(this.frame);
   };
 
-  private draw() {
+  private draw(real: number) {
     const g = this.ctx;
-    let ox = 0, oy = 0;
-    if (this.shakeAmt > 0.2 && !this.paused) {
-      ox = (Math.random() - 0.5) * this.shakeAmt;
-      oy = (Math.random() - 0.5) * this.shakeAmt;
-      this.shakeAmt *= 0.88;
-    } else this.shakeAmt = 0;
-    g.setTransform(this.k, 0, 0, this.k, ox * this.k, oy * this.k);
+    const { w, h } = this.opts;
+    const k = this.k;
+    if (this.trauma > 0.15) {
+      const t = performance.now() / 1000;
+      const [p0, p1, p2] = this.phase;
+      const a = this.trauma;
+      const ox = a * (Math.sin(t * 53.1 + p0) * 0.62 + Math.sin(t * 91.7 + p1) * 0.38) * 0.5;
+      const oy = a * (Math.sin(t * 47.3 + p1) * 0.62 + Math.sin(t * 83.9 + p2) * 0.38) * 0.5;
+      const rot = a * 0.0011 * Math.sin(t * 37.7 + p2);
+      if (!this.paused) this.trauma *= Math.exp(-real * 7.5);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.fillStyle = '#000'; g.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      g.setTransform(k, 0, 0, k, 0, 0);
+      g.translate(w / 2 + ox, h / 2 + oy); g.rotate(rot); g.translate(-w / 2, -h / 2);
+    } else {
+      this.trauma = 0;
+      g.setTransform(k, 0, 0, k, 0, 0);
+    }
     g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
     g.shadowBlur = 0;
+    g.save();
     this.game!.render(g);
+    g.restore();
+
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    const glow = this.lowFx ? 0 : this.opts.glow ?? 1;
+    if (glow > 0.01) this.bloom(glow);
+    if (this.flashA > 0.01) {
+      g.globalAlpha = this.flashA; g.fillStyle = this.flashC;
+      g.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      g.globalAlpha = 1;
+      if (!this.paused) this.flashA *= Math.exp(-real * 11);
+    } else this.flashA = 0;
+  }
+
+  /**
+   * Cheap bloom: downsample the frame 4×, push darks to black with a contrast
+   * filter (a soft threshold), blur, and add it back with 'lighter'. Works on
+   * any canvas; browsers without ctx.filter get a double-downsample blur.
+   */
+  private bloom(strength: number) {
+    const W = this.canvas.width, H = this.canvas.height;
+    const bw = Math.max(32, Math.ceil(W / 4)), bh = Math.max(32, Math.ceil(H / 4));
+    if (!this.bc || this.bc.width !== bw || this.bc.height !== bh) {
+      this.bc = document.createElement('canvas'); this.bc.width = bw; this.bc.height = bh;
+      this.bg = this.bc.getContext('2d');
+      this.bc2 = document.createElement('canvas'); this.bc2.width = Math.ceil(bw / 4); this.bc2.height = Math.ceil(bh / 4);
+      this.bg2 = this.bc2.getContext('2d');
+    }
+    const b = this.bg!, g = this.ctx;
+    b.globalCompositeOperation = 'copy';
+    b.imageSmoothingEnabled = true;
+    if (canFilter()) {
+      b.filter = `contrast(2.1) brightness(0.85) saturate(1.3) blur(${Math.max(2, bw / 110).toFixed(1)}px)`;
+      b.drawImage(this.canvas, 0, 0, bw, bh);
+      b.filter = 'none';
+    } else {
+      b.drawImage(this.canvas, 0, 0, bw, bh);
+      const b2 = this.bg2!, c2 = this.bc2!;
+      b2.globalCompositeOperation = 'copy'; b2.imageSmoothingEnabled = true;
+      b2.drawImage(this.bc!, 0, 0, c2.width, c2.height);
+      b.drawImage(c2, 0, 0, bw, bh);
+      strength *= 0.55;
+    }
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = 0.55 * strength;
+    g.imageSmoothingEnabled = true;
+    g.drawImage(this.bc!, 0, 0, W, H);
+    g.restore();
   }
 
   // ── DOM wiring ────────────────────────────────────────────────
@@ -185,7 +331,7 @@ export class Runner {
   private onPDown = (e: PointerEvent) => {
     if (this.paused) return;
     const [x, y] = this.toGame(e);
-    this.input.pointerDown(x, y, e.button === 2);
+    this.input.pointerDown(x, y, e.button === 2, e.pointerType === 'touch');
     try { this.canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     e.preventDefault();
   };

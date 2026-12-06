@@ -1,5 +1,5 @@
 import type { GameFactory } from '../core/types';
-import { C, text } from '../core/draw';
+import { C, Particles, Rings, text, vignetteSoft } from '../core/draw';
 
 // Pads sit at the arrow directions so the keyboard mapping is obvious.
 const PADS = [
@@ -15,8 +15,10 @@ const echo: GameFactory = (api) => {
   const cx = w / 2, cy = h / 2 + 10, R = 190, r0 = 62;
   const seq: number[] = [];
   let mode: 'show' | 'input' | 'fail' | 'good' = 'good', idx = 0, timer = 0.8, lit = -1, litT = 0, failT = 0;
+  const fx = new Particles(300); const rings = new Rings();
+  const padMid = (i: number) => { const a = PADS[i].a0 + Math.PI / 4; return [cx + Math.cos(a) * R * 0.66, cy + Math.sin(a) * R * 0.66] as const; };
 
-  const flash = (i: number, dur: number) => { lit = i; litT = dur; sfx.note(FREQ[i], dur); };
+  const flash = (i: number, dur: number) => { lit = i; litT = dur; sfx.note(FREQ[i], dur); const [x, y] = padMid(i); fx.sparks(x, y, 6, PADS[i].col, 160, 0.3); };
   const stepTime = () => Math.max(0.22, 0.6 - seq.length * 0.025);
 
   const press = (i: number) => {
@@ -24,16 +26,17 @@ const echo: GameFactory = (api) => {
     flash(i, 0.22);
     if (seq[idx] === i) {
       idx++;
-      if (idx === seq.length) { api.setScore(seq.length); mode = 'good'; timer = 0.9; }
+      if (idx === seq.length) { api.setScore(seq.length); mode = 'good'; timer = 0.9; rings.add(cx, cy, C.green, R + 20, 0.5, 4); if (seq.length % 5 === 0) { sfx.levelUp(); api.flash('#4dff8a', 0.15); } }
     } else {
-      mode = 'fail'; failT = 0; sfx.lose(); api.shake(8); lit = seq[idx]; litT = 1.2;
+      mode = 'fail'; failT = 0; sfx.lose(); api.shake(10); api.flash('#ff4757', 0.25); lit = seq[idx]; litT = 1.2; rings.add(cx, cy, C.red, R + 30, 0.6, 5);
     }
   };
 
   return {
     update(dt) {
       litT -= dt; if (litT <= 0) lit = -1;
-      if (mode === 'fail') { failT += dt; if (failT > 1.4) api.gameOver({ message: `Sequence of ${seq.length}` }); return; }
+      fx.update(dt); rings.update(dt);
+      if (mode === 'fail') { failT += dt; if (failT > 1.4) api.gameOver({ message: `Sequence of ${seq.length}`, stats: { length: Math.max(0, seq.length - 1) } }); return; }
       if (mode === 'good') {
         timer -= dt;
         if (timer <= 0) { seq.push(api.rndInt(0, 3)); mode = 'show'; idx = 0; timer = 0.35; }
@@ -86,6 +89,8 @@ const echo: GameFactory = (api) => {
       text(g, seq.length ? String(seq.length) : '--', cx, cy - 8, { size: 22, align: 'center', color: C.white, baseline: 'middle' });
       const status = mode === 'show' ? 'WATCH' : mode === 'input' ? 'REPEAT' : mode === 'fail' ? 'MISS' : 'READY';
       text(g, status, cx, cy + 20, { size: 8, align: 'center', color: mode === 'fail' ? C.red : mode === 'input' ? C.green : C.dim, baseline: 'middle' });
+      fx.render(g); rings.render(g);
+      vignetteSoft(g, w, h, 0.4);
       text(g, 'ECHO', 18, 18, { size: 12, color: C.purple });
       if (mode === 'input') text(g, `${idx}/${seq.length}`, w - 18, 18, { size: 10, color: C.dim, align: 'right' });
     },

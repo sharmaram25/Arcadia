@@ -112,7 +112,7 @@ export default function AboutView() {
         <div className="ch-body rv">
           <h2>Built from nothing.</h2>
           <p className="lead">There is no game engine under Arcadia. No downloaded artwork. No audio files.</p>
-          <p>Every cabinet runs on Arcadia&apos;s own runtime, ticking at a steady sixty frames a second whether you&apos;re on an office monitor or a gaming display. Every beep and explosion is synthesised the instant it plays. Even the posters on this site, every chrome logo and sunset and scanline, are painted by code the moment you scroll to them.</p>
+          <p>Every cabinet runs on Arcadia&apos;s own runtime, ticking at a steady sixty frames a second whether you&apos;re on an office monitor or a gaming display. Every beep and explosion is synthesised the instant it plays, and each cabinet composes its own adaptive chiptune soundtrack that builds as the action does. Even the posters on this site, every chrome logo and sunset and scanline, are painted by code the moment you scroll to them.</p>
           <p>When you switch tabs, the arcade stops completely and waits for you. It never runs in the background, never slows down the machine you&apos;re supposed to be working on.</p>
         </div>
       </section>

@@ -1,5 +1,5 @@
 import type { GameFactory } from '../core/types';
-import { C, Particles, clamp, text } from '../core/draw';
+import { C, Particles, Popups, Rings, clamp, text, vignetteSoft } from '../core/draw';
 
 interface Missile { sx: number; sy: number; x: number; y: number; tx: number; ty: number; sp: number; split: boolean; friendly: boolean; dead?: boolean }
 interface Blast { x: number; y: number; t: number; friendly: boolean }
@@ -13,7 +13,10 @@ const shield: GameFactory = (api) => {
   let ms: Missile[] = [], blasts: Blast[] = [];
   let wave = 0, toSpawn = 0, spawnT = 0, between = 2, tally = 0, over = false, overT = 0, nextCity = 10000;
   const cross = { x: w / 2, y: h / 2 };
-  const fx = new Particles(300, 200);
+  const fx = new Particles(500, 200);
+  const rings = new Rings();
+  const pops = new Popups();
+  let chainN = 0, chainT = 0;
   const stars = Array.from({ length: 80 }, () => [api.rnd() * w, api.rnd() * 420]);
 
   const targets = () => [...cities.filter(c => c.alive).map(c => c.x), ...bats.filter(b => b.alive).map(b => b.x)];
@@ -41,13 +44,16 @@ const shield: GameFactory = (api) => {
 
   const boom = (x: number, y: number, friendly: boolean) => {
     blasts.push({ x, y, t: 0, friendly });
-    if (!friendly) { sfx.boom(); api.shake(6); } else sfx.hit();
+    rings.add(x, y, friendly ? C.yellow : C.red, BLAST_R * 1.2, 0.5, 3);
+    if (!friendly) { sfx.boom(); api.shake(7); } else sfx.hit();
   };
 
   return {
     update(dt) {
-      fx.update(dt);
-      if (over) { overT += dt; if (overT > 1.8) api.gameOver({ message: `Wave ${wave}` }); }
+      fx.update(dt); rings.update(dt); pops.update(dt);
+      chainT -= dt; if (chainT <= 0) chainN = 0;
+      if (over) { overT += dt; if (overT > 1.8) api.gameOver({ message: `Wave ${wave}`, stats: { wave } }); }
+      api.intensity(0.4 + Math.min(0.55, ms.filter(m => !m.friendly).length * 0.04 + wave * 0.03));
 
       // crosshair: pointer or keys
       if (input.pointer.active) { cross.x = input.pointer.x; cross.y = input.pointer.y; }
@@ -92,7 +98,7 @@ const shield: GameFactory = (api) => {
           if (m.split && m.y > 160 + api.rnd() * 100) { m.split = false; for (let k = 0; k < 2; k++) enemy(m.x, m.y, false); }
           if (done) {
             m.dead = true; boom(m.x, GROUND - 4, false);
-            cities.forEach(c => { if (c.alive && Math.abs(c.x - m.x) < 26) { c.alive = false; fx.burst(c.x, GROUND - 10, 40, C.cyan, 200, 1, 3); } });
+            cities.forEach(c => { if (c.alive && Math.abs(c.x - m.x) < 26) { c.alive = false; fx.burst(c.x, GROUND - 10, 40, C.cyan, 200, 1, 3); fx.puff(c.x, GROUND - 14, 10, '#3a2a40', 40, 1.4, 14); api.hitstop(0.06); api.flash('#ff4757', 0.2); api.shake(12); } });
             bats.forEach(b => { if (b.alive && Math.abs(b.x - m.x) < 24) { b.alive = false; b.ammo = 0; fx.burst(b.x, GROUND - 10, 30, C.yellow, 180, 0.9, 3); } });
             if (!cities.some(c => c.alive) && !over) { over = true; sfx.lose(); }
           }
@@ -102,7 +108,11 @@ const shield: GameFactory = (api) => {
         b.t += dt;
         const r = Math.sin(Math.min(1, b.t / BLAST_T) * Math.PI) * BLAST_R;
         for (const m of ms) if (!m.friendly && !m.dead && Math.hypot(m.x - b.x, m.y - b.y) < r) {
-          m.dead = true; api.addScore(25 * Math.min(1 + Math.floor(wave / 2), 6));
+          m.dead = true; chainN++; chainT = 0.6;
+          const pts = 25 * Math.min(1 + Math.floor(wave / 2), 6) * Math.min(chainN, 5);
+          api.addScore(pts);
+          fx.sparks(m.x, m.y, 8, C.yellow, 220, 0.35);
+          if (chainN >= 2) pops.add(m.x, m.y - 14, chainN >= 3 ? `CHAIN ×${Math.min(chainN, 5)}` : `+${pts}`, chainN >= 3 ? C.yellow : C.white, 10, 0.6);
           blasts.push({ x: m.x, y: m.y, t: 0, friendly: true }); // chain reaction
           sfx.hit();
         }
@@ -148,7 +158,8 @@ const shield: GameFactory = (api) => {
         g.fillStyle = flick === 0 ? '#fff6d0' : flick === 1 ? C.yellow : C.orange;
         g.globalAlpha = 0.9; g.beginPath(); g.arc(b.x, b.y, r, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
       }
-      fx.render(g);
+      fx.render(g); rings.render(g); pops.render(g);
+      vignetteSoft(g, w, h, 0.35);
       // crosshair
       g.strokeStyle = '#fff'; g.lineWidth = 2;
       g.beginPath(); g.moveTo(cross.x - 10, cross.y); g.lineTo(cross.x - 3, cross.y); g.moveTo(cross.x + 3, cross.y); g.lineTo(cross.x + 10, cross.y);

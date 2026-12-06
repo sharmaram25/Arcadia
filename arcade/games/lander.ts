@@ -1,5 +1,5 @@
 import type { GameFactory } from '../core/types';
-import { C, Particles, text } from '../core/draw';
+import { C, Particles, Popups, Rings, text, vignetteSoft } from '../core/draw';
 
 interface Pad { x0: number; x1: number; y: number; mult: number }
 
@@ -10,7 +10,10 @@ const lander: GameFactory = (api) => {
   let terrain: [number, number][] = [], pads: Pad[] = [];
   const s = { x: 120, y: 80, vx: 50, vy: 0, a: 0 };
   let fuel = 1000, level = 1, state: 'fly' | 'landed' | 'crashed' = 'fly', stateT = 0, msg = '', over = false;
-  const fx = new Particles(400, 60);
+  const fx = new Particles(600, 60);
+  const rings = new Rings();
+  const pops = new Popups();
+  let landings = 0;
   const stars = Array.from({ length: 120 }, () => [api.rnd() * w, api.rnd() * h * 0.7]);
 
   const build = () => {
@@ -51,11 +54,11 @@ const lander: GameFactory = (api) => {
 
   return {
     update(dt) {
-      fx.update(dt);
+      fx.update(dt); rings.update(dt); pops.update(dt);
       if (state !== 'fly') {
         stateT += dt;
         if (stateT > 2.4) {
-          if (over) { api.gameOver({ message: `Reached level ${level}` }); return; }
+          if (over) { api.gameOver({ message: `Reached level ${level}`, stats: { level, landings } }); return; }
           if (state === 'landed') level++;
           build(); state = 'fly'; stateT = 0;
         }
@@ -67,7 +70,9 @@ const lander: GameFactory = (api) => {
       if (burn) {
         s.vx += Math.sin(s.a) * THRUST * dt; s.vy -= Math.cos(s.a) * THRUST * dt;
         fuel = Math.max(0, fuel - 55 * dt);
-        if (Math.random() < 0.7) fx.burst(s.x - Math.sin(s.a) * 14, s.y + Math.cos(s.a) * 14, 1, Math.random() < 0.5 ? C.orange : C.yellow, 70, 0.35);
+        const spr = (Math.random() - 0.5) * 0.5;
+        fx.one(s.x - Math.sin(s.a) * 14, s.y + Math.cos(s.a) * 14, s.vx - Math.sin(s.a + spr) * 160, s.vy + Math.cos(s.a + spr) * 160, Math.random() < 0.5 ? C.orange : C.yellow, 0.35, 2, 'spark');
+        const alt = groundAt(s.x) - s.y; if (alt < 70 && Math.random() < 0.5) fx.puff(s.x + (Math.random() - 0.5) * 30, groundAt(s.x) - 2, 1, '#8a8aa0', 50, 0.6, 5);
       }
       s.vy += G * dt;
       s.x += s.vx * dt; s.y += s.vy * dt;
@@ -80,19 +85,25 @@ const lander: GameFactory = (api) => {
         if (pad && soft) {
           state = 'landed';
           const pts = Math.round((50 + (38 - Math.abs(s.vy)) * 3) * pad.mult);
-          api.addScore(pts); fuel = Math.min(1000, fuel + 150);
+          api.addScore(pts); fuel = Math.min(1000, fuel + 150); landings++;
+          rings.add(s.x, pad.y, C.green, 90, 0.6, 4); pops.add(s.x, pad.y - 40, `+${pts}`, C.green, 14, 1.2);
+          fx.puff(s.x, pad.y - 2, 12, '#a0a0b8', 70, 0.8, 6);
+          if (Math.abs(s.vy) < 12) api.slowmo(0.4, 0.5);
           msg = Math.abs(s.vy) < 12 ? `PERFECT LANDING  +${pts}` : `GOOD LANDING  +${pts}`;
           sfx.win(); s.y = pad.y - 14; s.vx = s.vy = 0; s.a = 0;
         } else {
           state = 'crashed'; fuel = Math.max(0, fuel - 250);
           msg = pad ? 'TOO FAST' : 'CRASHED';
-          sfx.boom(); api.shake(14);
-          fx.burst(s.x, s.y, 60, C.white, 220, 1.2, 2);
+          sfx.bigBoom(); api.shake(16); api.hitstop(0.1); api.flash('#ff8a3d', 0.3);
+          fx.burst(s.x, s.y, 60, C.white, 220, 1.2, 2); fx.sparks(s.x, s.y, 24, C.orange, 300, 0.6);
+          rings.add(s.x, s.y, C.orange, 80, 0.5, 4);
           if (fuel <= 0) { over = true; msg = 'OUT OF FUEL'; }
         }
         stateT = 0;
       }
       if (fuel <= 0 && s.y > h + 40) { state = 'crashed'; over = true; msg = 'LOST IN SPACE'; }
+      const altNow = groundAt(s.x) - s.y;
+      api.intensity(0.35 + Math.max(0, Math.min(0.6, (200 - altNow) / 300)) + (fuel < 200 ? 0.1 : 0));
     },
 
     render(g) {
@@ -122,7 +133,8 @@ const lander: GameFactory = (api) => {
         }
         g.restore();
       }
-      fx.render(g);
+      fx.render(g); rings.render(g); pops.render(g);
+      vignetteSoft(g, w, h, 0.35);
 
       // telemetry
       const alt = Math.max(0, Math.round(groundAt(s.x) - s.y - 14));

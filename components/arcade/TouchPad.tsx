@@ -42,9 +42,10 @@ export default function TouchPad({ layout, input, onStart, onPause }: Props) {
     </button>
   );
 
-  const dpad = layout === 'dpad' || layout === 'dpad-a';
+  const dpad = layout === 'dpad' || layout === 'dpad-a' || layout === 'dpad-ab';
   const lr = layout === 'lr' || layout === 'lr-a';
-  const hasA = layout === 'dpad-a' || layout === 'lr-a' || layout === 'a';
+  const hasA = layout === 'dpad-a' || layout === 'dpad-ab' || layout === 'lr-a' || layout === 'a';
+  const hasB = layout === 'dpad-ab';
 
   return (
     <div className="pad">
@@ -64,7 +65,7 @@ export default function TouchPad({ layout, input, onStart, onPause }: Props) {
       )}
       {!dpad && !lr && <span />}
       <button className="pb" style={{ width: 44, height: 30, fontSize: 9 }} onClick={onPause} aria-label="Pause">II</button>
-      {hasA ? <div className="abtns"><B b="a" label="A" cls="round" /></div> : <span />}
+      {hasA ? <div className="abtns">{hasB && <B b="b" label="B" cls="round b2" />}<B b="a" label="A" cls="round" /></div> : <span />}
     </div>
   );
 }

@@ -33,7 +33,7 @@ const lexicon: GameFactory = (api) => {
     guesses.push(cur); marks.push(m);
     m.forEach((v, i) => { const k = cur[i]; if ((keyMark[k] ?? 0) < v) keyMark[k] = v; });
     revealT = 1.1; sfx.select();
-    if (cur === answer) { won = true; done = true; }
+    if (cur === answer) { won = true; done = true; api.flash('#2fbf63', 0.15); }
     else if (guesses.length === ROWS) done = true;
     cur = '';
   };
@@ -66,7 +66,7 @@ const lexicon: GameFactory = (api) => {
         if (doneT > 1.6) {
           const grid = marks.map(r => r.map(v => (v === 3 ? '🟩' : v === 2 ? '🟨' : '⬛')).join('')).join('\n');
           api.setScore(won ? (7 - guesses.length) * 150 : 0);
-          api.gameOver({ win: won, message: won ? `Solved in ${guesses.length}/6` : `The word was ${answer.toUpperCase()}`, share: `Lexicon ${won ? guesses.length : 'X'}/6\n${grid}` });
+          api.gameOver({ win: won, message: won ? `Solved in ${guesses.length}/6` : `The word was ${answer.toUpperCase()}`, share: `Lexicon ${won ? guesses.length : 'X'}/6\n${grid}`, stats: { guesses: won ? guesses.length : 7 } });
         }
         return;
       }

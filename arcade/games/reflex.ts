@@ -1,5 +1,5 @@
 import type { GameFactory } from '../core/types';
-import { C, Particles, text } from '../core/draw';
+import { C, Particles, Rings, text, vignetteSoft } from '../core/draw';
 
 interface Target { x: number; y: number; r: number; life: number; max: number; born: number }
 interface Pop { x: number; y: number; s: string; t: number; c: string }
@@ -10,7 +10,8 @@ const reflex: GameFactory = (api) => {
   const { input, sfx, w, h } = api;
   let targets: Target[] = [], pops: Pop[] = [];
   let time = ROUND, spawnT = 0.4, streak = 0, hits = 0, shots = 0, reactSum = 0, over = false, overT = 0, started = false;
-  const fx = new Particles(400);
+  const fx = new Particles(500);
+  const rings = new Rings();
 
   const spawn = () => {
     const prog = 1 - time / ROUND;
@@ -26,12 +27,12 @@ const reflex: GameFactory = (api) => {
 
   return {
     update(dt) {
-      fx.update(dt);
+      fx.update(dt); rings.update(dt);
       for (const p of pops) { p.t -= dt; p.y -= 40 * dt; }
       pops = pops.filter(p => p.t > 0);
       if (over) {
         overT += dt;
-        if (overT > 1.2) api.gameOver({ message: `${shots ? Math.round((hits / shots) * 100) : 0}% accuracy · ${hits ? Math.round((reactSum / hits) * 1000) : 0} ms avg` });
+        if (overT > 1.2) api.gameOver({ message: `${shots ? Math.round((hits / shots) * 100) : 0}% accuracy · ${hits ? Math.round((reactSum / hits) * 1000) : 0} ms avg`, stats: { hits, react: hits ? Math.round((reactSum / hits) * 1000) : 0, accuracy: shots ? Math.round((hits / shots) * 100) : 0 } });
         return;
       }
       if (!started) { if (input.pointer.pressed) started = true; else { if (!targets.length) spawn(); return; } }
@@ -61,6 +62,9 @@ const reflex: GameFactory = (api) => {
           api.addScore(pts);
           pops.push({ x: hit.x, y: hit.y - 10, s: `+${pts}`, t: 0.7, c: mult > 1 ? C.yellow : C.white });
           fx.burst(hit.x, hit.y, 22, C.red, 220, 0.5, 3);
+          fx.sparks(hit.x, hit.y, 10, '#ffffff', 320, 0.3);
+          rings.add(hit.x, hit.y, mult > 1 ? C.yellow : '#ffffff', hit.r * 1.8, 0.3, 3);
+          if (hit.life / hit.max > 0.8) api.hitstop(0.03);
           sfx.note(520 + Math.min(streak, 12) * 40, 0.08);
           targets = targets.filter(t => t !== hit);
         } else {
@@ -80,10 +84,12 @@ const reflex: GameFactory = (api) => {
         g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 2;
         g.beginPath(); g.arc(t.x, t.y, t.r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); g.stroke();
       }
-      fx.render(g);
+      fx.render(g); rings.render(g);
       for (const p of pops) text(g, p.s, p.x, p.y, { size: 11, align: 'center', color: p.c, alpha: Math.min(1, p.t * 2) });
+      vignetteSoft(g, w, h, 0.4);
       // HUD
       const tf = time / ROUND;
+      api.intensity(0.5 + Math.min(0.45, (1 - tf) * 0.45));
       g.fillStyle = '#2a0a10'; g.fillRect(0, 0, w, 6);
       g.fillStyle = tf < 0.2 ? C.yellow : C.red; g.fillRect(0, 0, w * tf, 6);
       text(g, time.toFixed(1), 16, 18, { size: 12, color: '#fff' });

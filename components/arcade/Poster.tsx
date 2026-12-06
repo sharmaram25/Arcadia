@@ -46,6 +46,21 @@ function render(id: string): Promise<string> {
   return job;
 }
 
+/** Poster data-URL for backgrounds (null until painted). */
+export function usePosterUrl(id: string) {
+  const [src, setSrc] = useState<string | null>(() => urls.get(id) ?? null);
+  useEffect(() => {
+    let alive = true;
+    if (urls.has(id)) setSrc(urls.get(id)!);
+    else render(id).then(u => { if (alive) setSrc(u); });
+    return () => { alive = false; };
+  }, [id]);
+  return src;
+}
+
+/** Warm the poster cache ahead of time (e.g. the next spotlight slide). */
+export function preloadPoster(id: string) { if (typeof window !== 'undefined' && !urls.has(id)) void render(id); }
+
 interface Props { id: string; title: string; className?: string; eager?: boolean }
 
 export default function Poster({ id, title, className = '', eager }: Props) {

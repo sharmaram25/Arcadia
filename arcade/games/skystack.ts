@@ -1,5 +1,5 @@
 import type { GameFactory } from '../core/types';
-import { C, Particles, text } from '../core/draw';
+import { C, Particles, Popups, Rings, text } from '../core/draw';
 
 interface Block { x: number; w: number; y: number; hue: number }
 interface Chip { x: number; y: number; w: number; vy: number; vx: number; rot: number; vr: number; hue: number }
@@ -13,7 +13,9 @@ const skystack: GameFactory = (api) => {
   let cur: Block & { dir: number; speed: number } = spawnNext();
   let chips: Chip[] = [];
   let cam = 0, camT = 0, perfect = 0, dead = false, deadT = 0, flash = 0, t = 0;
-  const fx = new Particles(300);
+  const fx = new Particles(400);
+  const rings = new Rings();
+  const pops = new Popups();
   const clouds = Array.from({ length: 14 }, (_, i) => ({ x: api.rnd() * w, y: groundY - 200 - i * 260 - api.rnd() * 120, s: 0.6 + api.rnd() * 0.8 }));
 
   function spawnNext() {
@@ -30,15 +32,18 @@ const skystack: GameFactory = (api) => {
       // perfect: snap, chain, and occasionally regrow
       cur.x = top.x; perfect++;
       if (perfect >= 3 && cur.w < BASE_W) { cur.w = Math.min(BASE_W, cur.w + 14); cur.x = Math.max(0, cur.x - 7); }
-      sfx.note(440 + Math.min(perfect, 8) * 70, 0.15); flash = 0.25;
+      sfx.chain(perfect + 2); flash = 0.25;
       fx.burst(cur.x + cur.w / 2, cur.y + BH, 18, '#ffffff', 160, 0.5);
+      rings.add(cur.x + cur.w / 2, cur.y + BH / 2, '#ffffff', cur.w * 0.7, 0.4, 3);
+      if (perfect >= 2) pops.add(cur.x + cur.w / 2, cur.y - 10, perfect >= 3 && cur.w >= BASE_W ? 'PERFECT · MAX' : `PERFECT ×${perfect}`, C.yellow, 11, 0.7);
+      if (perfect >= 3) api.shake(3);
       api.addScore(1 + Math.min(perfect, 5));
     } else {
       perfect = 0;
       const overlap = cur.w - Math.abs(off);
       if (overlap <= 0) {
         chips.push({ x: cur.x, y: cur.y, w: cur.w, vy: 0, vx: cur.dir * 60, rot: 0, vr: cur.dir * 2, hue: cur.hue });
-        dead = true; sfx.lose(); api.shake(8);
+        dead = true; sfx.lose(); api.shake(10); api.flash('#ff4757', 0.2);
         return;
       }
       const chipX = off > 0 ? top.x + top.w : cur.x;
@@ -56,12 +61,13 @@ const skystack: GameFactory = (api) => {
   return {
     update(dt) {
       t += dt;
-      fx.update(dt);
+      fx.update(dt); rings.update(dt); pops.update(dt);
       flash = Math.max(0, flash - dt);
       cam += (camT - cam) * Math.min(1, dt * 5);
       for (const c of chips) { c.vy += 1400 * dt; c.y += c.vy * dt; c.x += c.vx * dt; c.rot += c.vr * dt; }
       chips = chips.filter(c => c.y - cam < h + 200);
-      if (dead) { deadT += dt; if (deadT > 1.2) api.gameOver({ message: `${tower.length - 1} floors` }); return; }
+      if (dead) { deadT += dt; if (deadT > 1.2) api.gameOver({ message: `${tower.length - 1} floors`, stats: { floors: tower.length - 1 } }); return; }
+      api.intensity(0.35 + Math.min(0.55, tower.length / 60));
       cur.x += cur.dir * cur.speed * dt;
       if (cur.x + cur.w > w + 40 && cur.dir > 0) cur.dir = -1;
       if (cur.x < -40 && cur.dir < 0) cur.dir = 1;
@@ -102,7 +108,7 @@ const skystack: GameFactory = (api) => {
         g.fillStyle = `hsl(${c.hue}, 85%, 55%)`; g.fillRect(-c.w / 2, -BH / 2, c.w, BH);
         g.restore();
       }
-      fx.render(g);
+      fx.render(g); rings.render(g); pops.render(g);
       g.restore();
 
       if (flash > 0) { g.fillStyle = `rgba(255,255,255,${flash * 0.5})`; g.fillRect(0, 0, w, h); }

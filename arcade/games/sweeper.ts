@@ -1,5 +1,5 @@
 import type { GameFactory } from '../core/types';
-import { C, Particles, fmtTime, text } from '../core/draw';
+import { C, Particles, Rings, fmtTime, text } from '../core/draw';
 
 const COLS = 16, ROWS = 16, MINES = 40, CS = 30, TOP = 40;
 const NUM = ['', '#5ea8ff', '#4dff8a', '#ff5a5f', '#b58cff', '#ffb000', '#5ef2ff', '#f2f4ff', '#a0a8c8'];
@@ -14,7 +14,9 @@ const sweeper: GameFactory = (api) => {
   let cur = { c: 7, r: 7 }, useCursor = false, hover = -1;
   let holdT = -1, holdIdx = -1, holdFlagged = false;
   let boom = -1, clock = 0;
-  const fx = new Particles(300, 300);
+  const fx = new Particles(400, 300);
+  const rings = new Rings();
+  const revealT = new Float32Array(COLS * ROWS).fill(-1); // staggered flood-fill reveal animation (s until visible)
 
   const idx = (c: number, r: number) => r * COLS + c;
   const nbrs = (i: number) => {
@@ -40,9 +42,11 @@ const sweeper: GameFactory = (api) => {
   };
 
   const lose = (i: number) => {
-    done = true; boom = i; sfx.boom(); api.shake(14);
+    done = true; boom = i; sfx.bigBoom(); api.shake(16); api.hitstop(0.1); api.flash('#ff4757', 0.35);
     for (let j = 0; j < mine.length; j++) if (mine[j]) open[j] = 1;
-    fx.burst((i % COLS) * CS + CS / 2, TOP + ((i / COLS) | 0) * CS + CS / 2, 50, C.red, 260, 0.9, 3);
+    const bx = (i % COLS) * CS + CS / 2, by = TOP + ((i / COLS) | 0) * CS + CS / 2;
+    fx.burst(bx, by, 50, C.red, 260, 0.9, 3); fx.sparks(bx, by, 24, C.orange, 360, 0.5);
+    rings.add(bx, by, C.orange, 160, 0.6, 6);
     api.setScore(revealed);
   };
 
@@ -56,6 +60,8 @@ const sweeper: GameFactory = (api) => {
       const k = stack.pop()!;
       if (open[k] || flag[k]) continue;
       open[k] = 1; revealed++; n++;
+      const ci = k % COLS, ri = (k / COLS) | 0;
+      revealT[k] = Math.min(0.5, (Math.abs(ci - (i % COLS)) + Math.abs(ri - ((i / COLS) | 0))) * 0.018);
       if (adj[k] === 0) for (const j of nbrs(k)) if (!open[j]) stack.push(j);
     }
     if (n > 8) sfx.select(); else sfx.tick();
@@ -64,7 +70,9 @@ const sweeper: GameFactory = (api) => {
       done = true; won = true;
       for (let j = 0; j < mine.length; j++) if (mine[j] && !flag[j]) { flag[j] = 1; flags++; }
       api.setScore(Math.max(250, Math.round(1000 - clock * 4)));
-      sfx.win();
+      sfx.win(); api.flash('#4dff8a', 0.2);
+      rings.add(api.w / 2, TOP + ROWS * CS / 2, C.green, 360, 0.8, 6);
+      for (let j = 0; j < mine.length; j++) if (mine[j]) fx.sparks((j % COLS) * CS + CS / 2, TOP + ((j / COLS) | 0) * CS + CS / 2, 4, C.yellow, 160, 0.5);
     }
   };
 
@@ -79,6 +87,7 @@ const sweeper: GameFactory = (api) => {
     if (open[i]) return;
     flag[i] ^= 1; flags += flag[i] ? 1 : -1;
     sfx.blip();
+    if (flag[i]) fx.sparks((i % COLS) * CS + CS / 2, TOP + ((i / COLS) | 0) * CS + CS / 2, 5, C.yellow, 120, 0.25);
   };
 
   const cellAt = (x: number, y: number) => {
@@ -88,8 +97,10 @@ const sweeper: GameFactory = (api) => {
 
   return {
     update(dt) {
-      fx.update(dt);
-      if (done) { doneT += dt; if (doneT > 1.4) api.gameOver({ win: won, message: won ? `Cleared in ${fmtTime(clock)}` : `${revealed} safe cells` }); return; }
+      fx.update(dt); rings.update(dt);
+      for (let k = 0; k < revealT.length; k++) if (revealT[k] > -1) revealT[k] = Math.max(-1, revealT[k] - dt);
+      if (done) { doneT += dt; if (doneT > 1.4) api.gameOver({ win: won, message: won ? `Cleared in ${fmtTime(clock)}` : `${revealed} safe cells`, stats: { revealed } }); return; }
+      api.intensity(0.3 + (revealed / (COLS * ROWS - MINES)) * 0.5);
       if (placed) clock += dt;
 
       // keyboard cursor
@@ -126,7 +137,15 @@ const sweeper: GameFactory = (api) => {
       g.textAlign = 'center'; g.textBaseline = 'middle';
       for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
         const i = idx(c, r), x = c * CS, y = TOP + r * CS;
+        const at = revealT[i];
+        if (open[i] && at > 0) { // not revealed yet in the cascade: draw as covered
+          g.fillStyle = '#2a2f42'; g.fillRect(x, y, CS, CS);
+          g.fillStyle = '#3a4160'; g.fillRect(x, y, CS - 1, 2); g.fillRect(x, y, 2, CS - 1);
+          continue;
+        }
         if (open[i]) {
+          const pop = at > -0.2 ? Math.max(0, 1 + at * 5) : 1;
+          if (pop < 1) { g.fillStyle = '#c8d0ff'; g.globalAlpha = 1 - pop; g.fillRect(x, y, CS, CS); g.globalAlpha = 1; }
           g.fillStyle = i === boom ? '#5a1218' : '#12141c';
           g.fillRect(x, y, CS, CS);
           g.fillStyle = '#1b1e29'; g.fillRect(x, y, CS, 1); g.fillRect(x, y, 1, CS);
@@ -156,7 +175,7 @@ const sweeper: GameFactory = (api) => {
         g.strokeStyle = C.yellow; g.lineWidth = 2;
         g.strokeRect(cur.c * CS + 1, TOP + cur.r * CS + 1, CS - 2, CS - 2);
       }
-      fx.render(g);
+      fx.render(g); rings.render(g);
     },
   };
 };

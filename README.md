@@ -1,198 +1,385 @@
-# ＡＲＣＡＤＩＡ ＰＲＯＴＯＣＯＬ
+<div align="center">
 
-> _System Status:_ **ONLINE**
-> _Build:_ `v3.0.0 — Neon Horizon`
-> _Engine:_ `Custom ECS · TypeScript · Web-Native`
-> _Network:_ [**>> INITIATE UPLINK (LIVE DEMO) <<**](https://arcadia-web-arcade.netlify.app/)
+<img src="docs/screenshots/home.png" alt="Arcadia home: spotlight carousel, daily challenge and player dashboard" width="100%" />
 
-<p align="center">
-  <a href="https://arcadia-web-arcade.netlify.app/" target="_blank">
-    <img src="public/Home%20Page.png" alt="Arcadia Home Page" width="100%" />
-  </a>
-</p>
+# ▞▚ A R C A D I A ▞▚
 
----
+### 29 arcade cabinets. One browser tab. Zero game engines.
 
-**Arcadia** is not a game. It is a statement.
+**A hand-built arcade runtime in TypeScript: fixed-timestep simulation, a bloom post-process, procedural chiptune that adapts to the action, and 29 original games built on it.**
 
-A high-performance, browser-based arcade portal engineered from first principles — no Unity, no Unreal, no compromise. Twelve original titles, one custom-built game engine, and a singular question that drove every line of code:
+[**▶ Play it live**](https://arcadia-web-arcade.netlify.app/) · [How it works](#-under-the-hood) · [The cabinets](#-the-cabinets) · [Run it locally](#-run-it-locally)
 
-> _How far can the browser actually go?_
+![Next.js](https://img.shields.io/badge/Next.js_15-static_export-000?logo=nextdotjs)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
+![Canvas 2D](https://img.shields.io/badge/render-Canvas_2D-ff3d8b)
+![Web Audio](https://img.shields.io/badge/audio-100%25_synthesised-8b5cf6)
+![Game libs](https://img.shields.io/badge/game_libraries-0-22d3ee)
+![Asset files](https://img.shields.io/badge/audio_%2F_sprite_files-0-ffcf4a)
 
-This is the answer.
+</div>
 
 ---
 
-## ⚡ System Architecture
-
-Arcadia runs on a bespoke engine built entirely in TypeScript, living in `/engine`. Transparent, modular, and ruthlessly optimized for the browser runtime. No black boxes. Every system is owned.
-
-<p align="center">
-  <img src="public/Game.png" alt="Arcadia Gameplay" width="100%" />
-</p>
-
-### Engine Systems
-
-| System                            | Role                                                                                                                                                                             |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Entity Component System (ECS)** | Data-oriented architecture. State (Components) is decoupled from behavior (Systems). Zero tight coupling. Infinite scalability.                                                  |
-| **Deterministic Game Loop**       | Fixed-timestep `rAF` loop with elapsed-time accumulation. Physics output is identical at 60fps, 120fps, or any refresh rate — on any device.                                     |
-| **Event Bus**                     | Fully decoupled pub/sub layer. Collisions, score deltas, state transitions — every signal is broadcast once and consumed by any subscriber. No god objects.                      |
-| **Synthesized Audio Engine**      | A custom `SoundManager` generates every sound effect procedurally via the Web Audio API. Oscillators, filters, envelopes, reverb — computed at runtime. Zero audio files loaded. |
-| **Dynamic Difficulty AI**         | A `DifficultyManager` continuously samples player performance metrics and adjusts spawn rates, entity velocities, and hazard density in real time. The game always pushes you.   |
-| **Achievement Tracking**          | Seamless, robust global and game-specific achievement unlocking integrated into the core `ArcadeManager`.                                                                        |
-| **Seeded Randomness**             | Deterministic PRNG means the same seed produces the same run every time. Foundation for future speedrun verification and replayable level generation.                            |
-| **Particle System**               | Lightweight, pooled particle emitters for visual feedback (explosions, trails, impacts) with zero GC pressure. Object recycling over allocation.                                 |
-
----
-
-## 📸 Interface & Metagame
-
-Arcadia provides a full arcade experience built on modern web styling:
-
-<p align="center">
-  <img src="public/Arcade%20Page.png" alt="Arcade Library" width="100%" />
-</p>
-
-### Feature Highlights
-
-- **Dynamic Difficulty Settings**: Tune the engine's aggression before you play using the Difficulty Panel. Ranging from Cadet to Commander, or leave it on Adaptive to let the engine scale with your score.
-- **Global & Game Achievements**: Unlock trophies for high scores and milestones.
-- **Persistent Medals & Leaderboards**: Master games to earn Bronze, Silver, and Gold medals saved directly to your local profile.
-
-<p align="center">
-  <img src="public/Achievements.png" alt="Achievements Panel" width="48%" />
-  <img src="public/Difficulty.png" alt="Difficulty Settings Panel" width="48%" />
-</p>
-
-<p align="center">
-  <img src="public/End%20Menu.png" alt="Post-Game Stats" width="100%" />
-</p>
-
----
-
-## 🕹️ Active Modules — The Games
-
-Twelve titles. Each one a different system stress-test. Each one built from scratch.
-
-### 01 · NEON SNAKE `/games/snake`
-
-> _A cybernetic reimagining._
-> High-fidelity grid-based movement with reactive audio triggers, positional screen-shake, and particle effects on consumption. Deceptively simple. Ruthlessly precise.
-
-### 02 · ASTEROID BLASTER `/games/asteroids`
-
-> _The void does not forgive._
-> Full Newtonian physics simulation. Polygon collision detection, asteroid splitting mechanics, weapon heat management, and true inertial movement. No friction. No mercy.
-
-### 03 · MAZE RUNNER `/games/maze-runner`
-
-> _Navigate the dark. Collect the light._
-> Procedurally generated neon labyrinths. Energy orb collection, timed hazards, and escalating complexity. The path is never the same twice.
-
-### 04 · STAR DEFENDER `/games/star-defender`
-
-> _The last line._
-> Wave-based galactic defense. Alien formations, projectile management, and relentless incoming fire. Hold your position or lose everything.
-
-### 05 · TOWER ESCAPE `/games/tower-escape`
-
-> _Up is survival._
-> Vertical platforming with an ever-rising floor. Enemy density, timed hazard gaps, and split-second decision windows on every platform.
-
-### 06 · RIVER DASH `/games/river-dash`
-
-> _Flow or die._
-> Precision navigation through a physics-driven river system. Momentum-based control means overcorrecting is a death sentence.
-
-### 07 · NEON SWARM `/games/neon-swarm`
-
-> _They are everywhere._
-> Emergent flocking AI. High-density enemy swarms with genuine behavioral patterns, overwhelming numbers, and shrinking survival windows.
-
-### 08 · HORIZON DEFENDER `/games/horizon-defender`
-
-> _Hold the line._
-> Lateral defense with escalating threat vectors, resource pressure, and no timeout. You hold until you don't.
-
-### 09 · PRISM BREAK `/games/prism-break`
-
-> _Shatter the wall._
-> Paddle reflection mechanics with colored glowing bricks, dynamic angle control, and a ball that speeds up as the level progresses.
-
-### 10 · VOID CHOMP `/games/void-chomp`
-
-> _Consume and evade._
-> Grid-based dot collection while evading seeking drones. Drone tracking AI scales directly with core engine difficulty.
-
-### 11 · STACK PANIC `/games/stack-panic`
-
-> _Clear the line._
-> Falling tetromino block placement with rotation, ghost previews, hard drops, and exponential speed scaling.
-
-### 12 · BOUNCE BLITZ `/games/bounce-blitz`
-
-> _The ultimate duel._
-> High-speed 1v1 paddle duel against a calculating AI. Predict the bounce, outmaneuver the algorithm.
-
----
-
-## 🚀 Getting Started
-
-Access the live terminal immediately:
-> **[>> ENTER THE ONLINE PORTAL <<](https://arcadia-web-arcade.netlify.app/)**
-
-Or boot the Arcadia protocol locally in three steps:
-
-```bash
-# 1. Acquire dependencies
-npm install
-
-# 2. Ignite the development server
-npm run dev
-
-# 3. Enter the portal
-open http://localhost:3000
+```
+ ┌──────────────────────────────────────────────────────────────┐
+ │  INSERT COIN                                     CREDIT 00   │
+ │                                                              │
+ │  Every sprite is code. Every sound is an oscillator.         │
+ │  Every poster is painted by the browser the moment you       │
+ │  scroll to it. Nothing is downloaded but JavaScript.         │
+ │                                                  FREE PLAY   │
+ └──────────────────────────────────────────────────────────────┘
 ```
 
-The engine initializes all subsystems on first load. No compilation pipeline. No external runtime. No install required beyond Node. Pure web.
+Arcadia started as a question: **how far can the plain web platform go?** The answer is a full arcade. It has 29 cabinets across a dozen golden-age genres, a daily challenge seeded identically for everyone on Earth, achievements, a player level, high-score tables with three-letter initials, controller support, and a **boss key** that swaps the whole thing for a spreadsheet in one keystroke.
+
+No Unity, no Phaser, no Pixi, no Howler. No image sprites and no audio files. Just TypeScript, `<canvas>` and the Web Audio API.
+
+## ◆ At a glance
+
+| | |
+|---|---|
+| **Cabinets** | 29 original games: shooters, maze chases, falling blocks, paddle duels, word games, cards, rhythm-free reflex tests |
+| **Runtime** | ~1,300 lines of engine code, including a fixed 60 Hz simulation, input, a feel/juice layer, bloom, audio and a music sequencer |
+| **Games** | ~6,100 lines. Each one is a single file exporting a `GameFactory` and lazy-loaded as its own chunk |
+| **Assets** | 0 sprite sheets, 0 audio files. Posters, sprites, SFX and music are all generated at runtime |
+| **First load** | ~122 kB JS for the home page. Game code only downloads when you press play |
+| **Input** | Keyboard, mouse, touch (auto on-screen pad) and gamepad, all through one virtual controller |
+| **Persistence** | Local-first. Scores, medals, streaks and achievements live in `localStorage`, synced across tabs |
+| **Hosting** | `next build` → static files. Deploys to any CDN, no server |
 
 ---
 
-## 🔧 Stack
+## ◆ Screens
 
-| Layer           | Technology                                    |
-| --------------- | --------------------------------------------- |
-| **Framework**   | Next.js 15 (App Router)                       |
-| **Language**    | TypeScript — strict mode, no implicit any     |
-| **Rendering**   | HTML5 Canvas API                              |
-| **Animations**  | Framer Motion                                 |
-| **Styling**     | Tailwind CSS v4                               |
-| **Audio**       | Web Audio API (synthesized, zero asset files) |
-| **Game Engine** | Custom ECS — zero third-party game libraries  |
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/play-page.png" alt="Theatre-mode play page with cabinet, high scores and medal ladder" /><br/><sub><b>Theatre mode.</b> Marquee, CRT glass, live score and a medal ladder. The whole room is lit in the cabinet's colour.</sub></td>
+    <td width="50%"><img src="docs/screenshots/library.png" alt="Library grid with 3D-tilt poster cards and filters" /><br/><sub><b>The library.</b> Procedurally painted posters, 3D pointer-tilt cards with glare, instant filters, grid and list views.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/profile.png" alt="Profile with level, XP, medals and achievements" /><br/><sub><b>Profile.</b> Level and XP, medal counts, 31 achievements with progress bars, and a records table showing distance to the next medal.</sub></td>
+    <td><img src="docs/screenshots/palette.png" alt="Command palette with fuzzy search" /><br/><sub><b>Command palette</b> (<kbd>/</kbd> or <kbd>Ctrl K</kbd>). Fuzzy-search every game and command; keyboard-first.</sub></td>
+  </tr>
+</table>
 
----
-
-## 👾 The Architect
+<table>
+  <tr>
+    <td><img src="docs/screenshots/play-voidchomp.png" alt="Void Chomp" /></td>
+    <td><img src="docs/screenshots/play-stackpanic.png" alt="Stack Panic" /></td>
+    <td><img src="docs/screenshots/play-maze.png" alt="Maze Runner" /></td>
+    <td><img src="docs/screenshots/play-defender.png" alt="Star Defender" /></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/play-gemswap.png" alt="Gem Swap" /></td>
+    <td><img src="docs/screenshots/play-horizon.png" alt="Horizon Defender" /></td>
+    <td><img src="docs/screenshots/play-prismbreak.png" alt="Prism Break" /></td>
+    <td><img src="docs/screenshots/play-swarm.png" alt="Neon Swarm" /></td>
+  </tr>
+</table>
 
 <p align="center">
-  <img src="public/Creator%20Page.png" alt="Creator Page" width="100%" />
+  <img src="docs/screenshots/mobile-home.png" alt="Mobile home" width="23%" />
+  &nbsp;
+  <img src="docs/screenshots/mobile-play.png" alt="Mobile play with on-screen controller" width="23%" />
+  <br/><sub>On phones the sidebar becomes a tab bar, and every game gets an on-screen controller generated from its declared layout.</sub>
 </p>
 
-**Ram Sharma** — _Creator & Lead Engineer_
+---
 
-Arcadia is not a side project. It is a technical statement — proof that the open web is a first-class platform for high-performance interactive software.
+## ◆ The cabinets
 
-Built by a developer obsessed with the craft of software, the physics of interaction, and the question that will not stop: _how far can the browser actually go?_ Arcadia is the answer, committed one system at a time.
+Every game is original: new names, new art, new rules. Each one nods to a genre that defined the arcade, then adds what four decades of game design have taught us since.
+
+<details open>
+<summary><b>Rebuilt classics</b>: ten genres rewritten from scratch for v4</summary>
+
+| Cabinet | Genre | What makes it tick |
+|---|---|---|
+| **Stack Panic** | Falling blocks | Guideline-style rules: 7-bag randomiser, full **SRS rotation with wall-kick tables**, hold, 5-piece preview, lock delay with move-reset (max 15), DAS/ARR, **3-corner T-spin detection**, back-to-back, combos, perfect clears |
+| **Void Chomp** | Maze chase | Four drones with distinct **targeting personalities** (hunter, ambusher, flanker, wanderer), a scatter/chase timetable, house-release timers, frightened and eaten states, tunnels and buffered cornering |
+| **Prism Break** | Brick breaker | Designed and procedurally mirrored walls; multi-HP, metal and chain-reacting explosive bricks; 7 power-ups; **sub-stepped swept collision** so the ball never tunnels |
+| **Star Defender** | Fixed shooter | A fleet that marches faster as it thins, **per-pixel erodible bunkers** (bitmask plus a dirty-flagged offscreen canvas) and a mystery mothership |
+| **Bounce Blitz** | Paddle duel | An AI that **predicts the ball's path through wall bounces**, with reaction delay and aim error that tighten every match. Paddle velocity adds spin that curves the ball |
+| **River Dash** | Lane crosser | Diving turtle groups with warning flicker, platform riding, five home bays, bonus flies and a per-life timer |
+| **Tower Escape** | Girder climber | Rolling cores that choose ladders more eagerly when you're below them, fall off girder ends and burn in the furnace. Jump them, or smash them with a pulse |
+| **Maze Runner** | Stealth labyrinth | A seeded recursive-backtracker maze with braided loops, **true fog of war** with explored-cell memory, and sentinels that hunt by line of sight plus **BFS**. Flares drive them back |
+| **Neon Swarm** | Segmented swarm | Every hit splits the swarm and leaves a crystal; spiders zig-zag through your zone; fleas seed crystals when it's too clear |
+| **Horizon Defender** | Side-scrolling shmup | Parallax alien horizon, five enemy archetypes, a 4-tier weapon, bullet-cancelling bombs, a chain multiplier and a **three-phase gate guardian** |
+
+</details>
+
+<details>
+<summary><b>The rest of the floor</b>: 19 more cabinets</summary>
+
+| Cabinet | Genre | Highlights |
+|---|---|---|
+| **Neon Snake** | Classic | Two-deep turn buffer, interpolated body, timed bonus orbs |
+| **Fuse 2048** | Puzzle | Animated merges, three undos, 2048 celebration with slow-mo |
+| **Neon Glide** | One-button | Drifting gates, near-miss scoring, milestone shockwaves |
+| **Sweeper** | Logic | First click always safe, chording, long-press flag on touch, cascading reveal animation |
+| **Type Storm** | Typing | Live WPM, unambiguous targeting, combo multipliers |
+| **Solitaire** | Cards | Klondike with click-to-auto-move, drag, 200-step undo, auto-complete |
+| **Asteroid Blaster** | Vector shooter | Inertial flight, hyperspace, **saucers that aim at you** from wave 2 |
+| **Pixel Dash** | Runner | Coyote time, jump buffering, variable jump height, fast-fall |
+| **Hex Spin** | Reflex | Pattern-scripted walls, world rotation flips, beat-pulsed arena |
+| **Sky Stack** | One-button | Perfect-drop chains that regrow the tower |
+| **Gem Swap** | Match-3 | **Striped and nova special gems** that chain into each other |
+| **City Shield** | Missile defence | Chain-reaction blasts with a combo multiplier, splitting warheads |
+| **Echo** | Memory | Directional pads mapped to arrows and to audio pitches |
+| **Lunar Drop** | Lander | Live telemetry with pass/fail colouring, pad multipliers |
+| **Light Trails** | Versus | Rival AI that scores moves by **flood-fill free space**, plus a boost to cut them off |
+| **Bullet Waltz** | Bullet hell | Up to 1,500 pooled bullets, focus mode, graze scoring |
+| **Reflex** | Aim trainer | Reaction-time stats, streak multipliers |
+| **Lexicon** | Word | Six guesses, spoiler-free share grid |
+| **Four Up** | Versus | **Minimax with alpha-beta pruning**; the search deepens every time you win |
+
+</details>
+
+---
+
+## ◆ Under the hood
+
+```mermaid
+flowchart LR
+  subgraph UI["React shell (Next.js App Router, static export)"]
+    Shell --> Palette[Command palette]
+    Shell --> Settings
+    Shell --> Pages[Home · Library · Play · Profile]
+    Pages --> Stage
+  end
+  subgraph Runtime["arcade/core: framework-free runtime"]
+    Stage -- "lazy import()" --> Factory[GameFactory]
+    Stage --> Runner
+    Runner --> Input[Input: keys · pointer · touch · gamepad]
+    Runner --> Feel[Feel layer: shake · hit-stop · slow-mo · flash]
+    Runner --> Bloom[Bloom post-process]
+    Factory -- "GameAPI" --> Game[(Game: update / render)]
+    Runner -- "fixed 60 Hz" --> Game
+    Game --> SFX[Procedural SFX]
+    Game -. "intensity" .-> Music[Adaptive music sequencer]
+  end
+  subgraph Data["Local-first data"]
+    Store[(store.ts: localStorage + useSyncExternalStore)]
+    Ach[achievements.ts]
+  end
+  Stage -- "run result" --> Store --> Ach -- "toast events" --> Shell
+```
+
+Games never see React or the DOM. Each one is a pure function of a small, typed API:
+
+```ts
+export interface GameAPI {
+  w: number; h: number; input: Input; sfx: Sfx;
+  rnd(): number;                     // seeded: identical for everyone on daily runs
+  setScore(n: number): void; gameOver(info?: EndInfo): void;
+  shake(px: number): void;           // trauma-based, decays smoothly
+  hitstop(s: number): void;          // freeze frames on impact
+  slowmo(scale: number, s: number): void;
+  flash(color?: string, k?: number): void;
+  intensity(level: number): void;    // drives the adaptive soundtrack
+}
+export type GameFactory = (api: GameAPI) => { update(dt: number): void; render(g: CanvasRenderingContext2D): void };
+```
+
+### 1. A deterministic fixed-timestep loop
+
+The [`Runner`](arcade/core/runner.ts) accumulates real time and steps the simulation in exact 1/60 s slices, so physics is identical on a 60 Hz office monitor and a 240 Hz gaming display. A cap of five steps per frame prevents the spiral of death after a long hitch. Pausing cancels `requestAnimationFrame` outright, so a backgrounded tab costs **zero CPU**. Tab switches, window blur, the boss key and opening the palette all pause automatically.
+
+```ts
+if (freeze > 0) freeze -= real;                     // hit-stop: time stands still
+else acc += real * (slowT > 0 ? slowScale : 1);     // slow-mo: time stretches
+while (acc >= STEP && steps < MAX_STEPS) { game.update(STEP); input.endStep(STEP); acc -= STEP; steps++; }
+```
+
+The canvas renders at true device resolution, capped at **4.5 megapixels of fill** so a 4K fullscreen never melts a laptop GPU.
+
+### 2. One virtual controller for every device
+
+[`Input`](arcade/core/input.ts) folds the keyboard, an on-screen touch pad, the Gamepad API and the pointer into six virtual buttons. Presses are **edge-triggered per simulation step**, not per frame, so a tap is never lost on a slow frame or a fast display. Per-source reference counting means holding a key and a D-pad button together never sticks. `input.repeat()` provides deterministic DAS/ARR auto-repeat, which is what makes Stack Panic feel tight.
+
+### 3. The feel layer ("juice")
+
+Shared, opt-in, and switched off entirely by the reduce-motion setting:
+
+- **Trauma shake.** Intensity stacks and decays exponentially in *real* time. The offset comes from layered sines with random phases (smooth, not jittery) plus a hint of rotation. The old version decayed per frame, which made shake refresh-rate dependent.
+- **Hit-stop and slow-mo.** Freeze or stretch the simulation clock for impact and drama: boss kills, perfect landings, match points.
+- **Particles v2.** A structure-of-arrays pool (`Float32Array` per field) with swap-remove, so there's no allocation per frame. Squares, velocity-stretched sparks and shrinking puffs, with additive blending. Plus shockwave rings and overshooting score popups.
+
+### 4. Bloom on a 2D canvas
+
+There's no WebGL, so the [bloom pass](arcade/core/runner.ts) is a trick:
+
+1. Downsample the finished frame 4× into a small canvas.
+2. Apply `contrast(2.1) brightness(0.85)`. Contrast pushes everything below mid-grey to black, which acts as a cheap **soft threshold**, so only neon survives.
+3. Blur the small buffer (cheap at ¼ resolution).
+4. Composite it back with `globalCompositeOperation = 'lighter'`.
+
+Browsers without `ctx.filter` (Safari < 18) fall back to a double-downsample blur. Each game declares its bloom strength, so Solitaire's white cards don't glow like a lightsaber. If frame work stays heavy for two seconds, the runner **disables bloom by itself** (adaptive quality).
+
+### 5. Audio: every sound is an oscillator
+
+```
+ sfx voices ─┬────────────────────► sfx bus ─┐
+             └─► slap-back delay (85 ms, LP 2.8 kHz) ─┤
+ music ────────────────────────────► music bus┴─► master ─► compressor ─► 🔊
+```
+
+- A shared [SFX vocabulary](arcade/core/audio.ts) (`coin`, `laser`, `bigBoom`, `chain(n)`…) gives the arcade one coherent voice. Random detune on repeated effects stops them sounding machine-gunned. A dynamics compressor glues it together and prevents clipping when twenty explosions land at once.
+- **Silent by default.** The `AudioContext` is created lazily on the first unmuted gesture, so there are no autoplay warnings and nobody at the next desk knows.
+- **Adaptive procedural soundtrack** ([`music.ts`](arcade/core/music.ts)). Each cabinet declares a mood (`drive`, `chill`, `tense`, `retro`, `space`). The motif and voicing are generated from a hash of the game id, so every cabinet has its own tune in a shared style. Layers fade in as the game reports intensity: pad and bass → hats → kick and snare → lead arpeggio. It's scheduled with the classic **look-ahead pattern**, where a 25 ms timer queues notes about 120 ms ahead on the AudioContext clock, so timing stays sample-accurate even while the main thread renders.
+
+### 6. Procedural posters
+
+All 29 cabinet posters are painted by code ([`arcade/posters`](arcade/posters)) when they scroll near the viewport. Painting runs in `requestIdleCallback` slots through a serial queue, so it never janks scrolling. Each poster is encoded once to a WebP data-URL and cached for the session. The "NEW!" sticker reads the catalog, so it retires itself.
+
+### 7. Same seed, everyone, every day
+
+Randomness goes through `mulberry32`, seeded by an FNV-1a hash of the local date for the daily challenge. Every player gets the same cabinet, the same piece order and the same maze, which makes scores directly comparable and the share card meaningful.
+
+### 8. Local-first progression
+
+[`store.ts`](arcade/store.ts) is a tiny external store exposed to React through `useSyncExternalStore`, with cross-tab sync via the `storage` event. [Achievements](arcade/achievements.ts) are **pure predicates over saved data plus the run that just ended**, so they are retroactive: old saves unlock what they already earned. XP blends runs, medals and achievement points, and the level curve is `level = ⌊√(xp / 80)⌋ + 1`.
+
+---
+
+## ◆ Game AI highlights
+
+| Cabinet | Technique |
+|---|---|
+| **Void Chomp** | Each drone picks the next tile by minimising Euclidean distance to its own target: the player's tile, 4 tiles ahead, a vector reflected through the hunter, or the player only when far away. Scatter/chase phases flip direction on switch. |
+| **Four Up** | Minimax with alpha-beta pruning, centre-first move ordering, and a window-of-four heuristic. Depth grows from 2 to 6 plies with your win streak. |
+| **Bounce Blitz** | Analytic trajectory prediction with wall reflections, plus human-like reaction delay and aim error, both scaled by opponent tier. It ignores spin on purpose, and that's your weapon. |
+| **Light Trails** | Rivals score each candidate turn by flood-fill free space, with a probabilistic aggression term that steers them to cut you off. |
+| **Maze Runner** | Line-of-sight checks down corridors trigger BFS pursuit. Sentinels refuse to path through flare-lit cells. |
+| **Stack Panic** | SRS kick tables for JLSTZ and I pieces, plus the three-corner T-spin rule with front-corner mini detection. |
+
+---
+
+## ◆ The interface
+
+A console-style shell designed for the desk you're sitting at:
+
+- **Design system "Neon Noir"**: Unbounded for display, Geist for UI, Press Start 2P only where a cabinet would use it. Every page is lit by an ambient glow in the current cabinet's colour, over a faint film-grain layer.
+- **Sidebar and tab bar**: favourites, recently played, and a player card with live level and XP. On mobile it becomes a bottom tab bar that steps aside while you play.
+- **Spotlight carousel** with blurred-poster backdrops and progress pips, a daily-challenge card with a live reset countdown, and snap-scrolling genre shelves.
+- **Game-over card**: animated score count-up, NEW BEST flash, distance-to-next-medal bar, XP gained, achievements unlocked this run, and top-5 initials entry.
+- **Office mode**: silent by default (<kbd>M</kbd>), auto-pause, and the **boss key** (<kbd>`</kbd>), which swaps the arcade for a spreadsheet and changes the tab title and favicon too.
+- **Accessibility**: a skip link, ARIA roles on the palette, tabs and switches, visible focus rings, and `prefers-reduced-motion` honoured throughout. A settings toggle also turns off shake and flashes.
+
+---
+
+## ◆ Quality
+
+```bash
+npm run typecheck   # strict TypeScript across the whole repo
+npm run soak        # headless soak test: every cabinet, randomised input
+npm run build       # static export (40 pages)
+```
+
+The [soak test](scripts/soak/run.cjs) compiles the runtime and all games to CommonJS, stubs the canvas and DOM, then plays every cabinet for thousands of fixed steps with random keyboard and pointer input, restarting on each game over. It fails on any exception, non-finite score or bad music intensity, and reports per-step cost:
+
+```
+ok   stackpanic   runs= 21 ends= 20 max=    416 upd=    2µs ren=   53µs worst=2.1ms
+ok   voidchomp    runs= 10 ends=  9 max=    470 upd=    2µs ren=   17µs worst=1.0ms
+ok   horizon      runs=  6 ends=  5 max=  29650 upd=    4µs ren=   43µs worst=1.3ms
+…29 cabinets, 0 failures
+```
+
+UI changes were also verified in real headless Chrome over the DevTools protocol: games booted, played with synthetic input, screenshotted, and checked for console errors.
+
+---
+
+## ◆ Build your own cabinet
+
+A complete, playable game is about thirty lines:
+
+```ts
+// arcade/games/catch.ts
+import type { GameFactory } from '../core/types';
+import { C, Particles, text } from '../core/draw';
+
+const game: GameFactory = (api) => {
+  const fx = new Particles(200);
+  const p = { x: api.w / 2 };
+  let star = { x: api.rnd() * api.w, y: 0 }, lives = 3;
+
+  return {
+    update(dt) {
+      fx.update(dt);
+      p.x += api.input.axisX() * 400 * dt;
+      star.y += (180 + api.score * 4) * dt;
+      if (star.y > api.h - 40 && Math.abs(star.x - p.x) < 40) {
+        api.addScore(1); api.sfx.coin(); api.shake(3);
+        fx.sparks(star.x, star.y, 12, C.yellow);
+        star = { x: api.rnd() * api.w, y: 0 };
+      } else if (star.y > api.h) {
+        star = { x: api.rnd() * api.w, y: 0 };
+        if (--lives === 0) api.gameOver({ message: `${api.score} caught` });
+      }
+    },
+    render(g) {
+      g.fillStyle = '#07080f'; g.fillRect(0, 0, api.w, api.h);
+      g.fillStyle = C.yellow; g.fillRect(star.x - 6, star.y - 6, 12, 12);
+      g.fillStyle = C.cyan; g.fillRect(p.x - 40, api.h - 30, 80, 10);
+      fx.render(g);
+      text(g, `♥ ${lives}`, 12, 12, { color: C.pink });
+    },
+  };
+};
+export default game;
+```
+
+Add one entry to [`arcade/catalog.ts`](arcade/catalog.ts) (title, size, keys, medals, mood, 8×8 icon). Pause, restart, touch controls, gamepad, bloom, music, high scores, medals, achievements, sharing and the daily challenge all come for free.
+
+---
+
+## ◆ Run it locally
+
+```bash
+git clone https://github.com/sharmaram25/Arcadia.git
+cd Arcadia
+npm install
+npm run dev        # http://localhost:3000
+```
+
+`npm run build` writes a fully static site to `out/`. Drop it on Netlify, Vercel, GitHub Pages or any CDN.
+
+## ◆ Project map
+
+```
+arcade/
+├── core/            runtime: runner, input, gamepad, audio, music, draw kit, types
+├── games/           29 cabinets, one file each (lazy-loaded chunks)
+├── posters/         procedural poster painter + kit
+├── catalog.ts       single source of truth for every cabinet
+├── achievements.ts  retroactive achievement predicates
+├── store.ts         local-first persistence, XP and levels
+└── daily.ts         daily seed + streaks
+components/arcade/   React shell: Shell, Stage, pages, palette, settings, design system (ui.css)
+app/                 Next.js routes (all statically exported)
+scripts/soak/        headless soak test
+```
+
+---
+
+## ◆ The architect
+
+**Ram Sharma**, creator and engineer.
+
+Arcadia is a statement about the open web: real-time graphics, game feel and sound can live in plain web code, start instantly, and respect the machine they run on.
 
 - 🔗 **GitHub:** [github.com/sharmaram25](https://github.com/sharmaram25)
 - 💼 **LinkedIn:** [linkedin.com/in/ram-sharma-20rs02](https://www.linkedin.com/in/ram-sharma-20rs02)
 - 📧 **Email:** [sharmaram2504@gmail.com](mailto:sharmaram2504@gmail.com)
 
----
-
-> _"The screen is a canvas. Code is the paint. And the browser has always been capable of more than you think."_
+<div align="center">
 
 ```
-© 2025 Ram Sharma — All systems operational.
+GAME OVER?   CONTINUE … 9
 ```
+
+*The screen is a canvas. Code is the paint. And the browser has always been capable of more than you think.*
+
+</div>

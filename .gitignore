@@ -14,3 +14,6 @@ dist/
 # Local build logs and metadata
 metadata.json
 build_output_export.txt
+
+# soak-test build output
+scripts/soak/build/

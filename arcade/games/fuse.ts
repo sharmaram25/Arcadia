@@ -1,5 +1,5 @@
 import type { GameFactory } from '../core/types';
-import { C, roundRect, text } from '../core/draw';
+import { C, Particles, Popups, Rings, roundRect, text } from '../core/draw';
 
 interface Tile { id: number; v: number; r: number; c: number; pr: number; pc: number; dying?: boolean; born: number; pop: number }
 
@@ -19,6 +19,10 @@ const fuse: GameFactory = (api) => {
   let tiles: Tile[] = [];
   let nextId = 1, anim = 0, t = 0, won = false, over = false, overT = 0, bestTile = 2;
   let swipe: { x: number; y: number } | null = null;
+  const fx = new Particles(300); const rings = new Rings(); const pops = new Popups();
+  let undos = 3;
+  let history: { tiles: Tile[]; score: number; bestTile: number } | null = null;
+  const cellXY = (r: number, c: number) => [BX + GAP + c * (CELL + GAP) + CELL / 2, BY + GAP + r * (CELL + GAP) + CELL / 2] as const;
 
   const at = (r: number, c: number) => tiles.find(k => !k.dying && k.r === r && k.c === c);
   const spawn = () => {
@@ -42,6 +46,7 @@ const fuse: GameFactory = (api) => {
 
   const move = (dr: number, dc: number) => {
     tiles = tiles.filter(k => !k.dying);
+    const snap = { tiles: tiles.map(k => ({ ...k })), score: api.score, bestTile };
     tiles.forEach(k => { k.pr = k.r; k.pc = k.c; k.pop = 0; });
     let moved = false, gained = 0;
     const order = [0, 1, 2, 3];
@@ -63,7 +68,11 @@ const fuse: GameFactory = (api) => {
           const v = k.v * 2;
           const nt: Tile = { id: nextId++, v, r: tr, c: tc, pr: tr, pc: tc, born: t + ANIM, pop: 1 };
           tiles.push(nt); mergedInto.add(nt.id);
-          gained += v; bestTile = Math.max(bestTile, v);
+          gained += v;
+          const [mx, my] = cellXY(tr, tc);
+          if (v > bestTile) { bestTile = v; if (v >= 128) { rings.add(mx, my, col(v)[0] === '#1d2230' ? C.white : C.yellow, 90, 0.5, 4); api.shake(Math.min(8, Math.log2(v) - 4)); } }
+          fx.sparks(mx, my, Math.min(16, 3 + Math.log2(v)), col(v)[1], 180, 0.35);
+          if (v >= 64) pops.add(mx, my - 30, `+${v}`, col(v)[1], 11, 0.6);
           moved = true;
         }
         break;
@@ -71,18 +80,25 @@ const fuse: GameFactory = (api) => {
       if (!k.dying && (nr !== r || nc !== c)) { k.r = nr; k.c = nc; moved = true; }
     }
     if (!moved) return;
+    history = snap;
     anim = ANIM;
     if (gained) { api.addScore(gained); sfx.note(220 + Math.log2(gained) * 60, 0.08); } else sfx.tick();
     spawn();
-    if (bestTile >= 2048 && !won) { won = true; sfx.win(); }
+    if (bestTile >= 2048 && !won) { won = true; sfx.win(); api.flash('#ffd23f', 0.4); api.slowmo(0.4, 0.6); rings.add(api.w / 2, BY + BS / 2, C.yellow, 400, 0.9, 8); }
     if (!canMove()) over = true;
   };
 
   return {
     update(dt) {
       t += dt;
+      fx.update(dt); rings.update(dt); pops.update(dt);
       if (anim > 0) anim = Math.max(0, anim - dt);
-      if (over) { overT += dt; if (overT > 1.1) api.gameOver({ win: won, message: `Best tile ${bestTile}` }); return; }
+      if (over) { overT += dt; if (overT > 1.1) api.gameOver({ win: won, message: `Best tile ${bestTile}`, stats: { tile: bestTile } }); return; }
+      api.intensity(0.3 + Math.min(0.5, tiles.filter(k => !k.dying).length / 32));
+      if ((input.pressed('b') || input.codesPressed.includes('KeyU')) && history && undos > 0) {
+        tiles = history.tiles; api.setScore(history.score); bestTile = history.bestTile; history = null; undos--; anim = 0; sfx.whoosh();
+        return;
+      }
       if (anim > 0.04) return; // allow fast input chaining near the end of a slide
       if (input.pressed('left')) move(0, -1);
       else if (input.pressed('right')) move(0, 1);
@@ -105,6 +121,7 @@ const fuse: GameFactory = (api) => {
       text(g, 'BEST TILE', api.w - BX, 28, { size: 8, color: C.dim, align: 'right' });
       text(g, bestTile, api.w - BX, 44, { size: 18, color: C.white, align: 'right' });
       text(g, won ? '2048 REACHED — KEEP GOING' : 'JOIN THE TILES. GET TO 2048.', BX, 70, { size: 8, color: won ? C.yellow : C.dim });
+      text(g, `UNDO ×${undos}  (X)`, api.w - BX, 70, { size: 7, color: undos && history ? C.white : C.dim, align: 'right' });
 
       g.fillStyle = '#161923'; roundRect(g, BX, BY, BS, BS, 10); g.fill();
       for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
@@ -129,6 +146,7 @@ const fuse: GameFactory = (api) => {
       };
       tiles.filter(k => k.dying).forEach(draw);
       tiles.filter(k => !k.dying).forEach(draw);
+      fx.render(g); rings.render(g); pops.render(g);
       if (over) {
         g.fillStyle = 'rgba(12,13,18,0.6)'; g.fillRect(BX, BY, BS, BS);
         text(g, 'NO MOVES', api.w / 2, BY + BS / 2, { size: 20, align: 'center', baseline: 'middle' });

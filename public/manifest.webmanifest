@@ -1,0 +1,13 @@
+{
+  "name": "Arcadia — the browser arcade",
+  "short_name": "Arcadia",
+  "description": "Instant arcade games in a browser tab. Daily challenge, achievements, a boss key.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07070b",
+  "theme_color": "#07070b",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/favicon.png", "sizes": "640x640", "type": "image/png", "purpose": "any" }
+  ]
+}

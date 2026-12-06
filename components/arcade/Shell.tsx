@@ -1,202 +1,240 @@
 'use client';
 
-import './arcade.css';
-import './pages.css';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import './ui.css';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { GAMES, TAG_LABEL } from '@/arcade/catalog';
+import { usePathname } from 'next/navigation';
+import { Home, LayoutGrid, Flame, Trophy, Info, Search, Volume2, VolumeX, Settings2, Gamepad2, Check } from 'lucide-react';
+import { GAMES, GAME_BY_ID } from '@/arcade/catalog';
 import { isMuted, onMuteChange, setMuted } from '@/arcade/core/audio';
-import { dayKey, setCrt, useArcadeStore } from '@/arcade/store';
+import { onPadChange, pollPad } from '@/arcade/core/gamepad';
+import { bumpMeta, dayKey, levelOf, useArcadeStore, xpOf } from '@/arcade/store';
+import { ACH_BY_ID, evaluate } from '@/arcade/achievements';
 import BossScreen from './BossScreen';
-import { Kc, Logo, PixelIcon } from './bits';
+import CommandPalette from './CommandPalette';
+import SettingsPanel from './SettingsPanel';
+import { AchIcon, Bar, Kc, Logo, PixelIcon } from './bits';
 
 export function toast(msg: string) {
   window.dispatchEvent(new CustomEvent('arcadia:toast', { detail: msg }));
 }
 
 const NAV = [
-  { href: '/', label: 'Home' },
-  { href: '/games', label: 'Games' },
-  { href: '/play/daily', label: 'Daily' },
-  { href: '/hall-of-fame', label: 'Hall of Fame' },
-  { href: '/about', label: 'About' },
+  { href: '/', label: 'Home', icon: Home },
+  { href: '/games', label: 'Library', icon: LayoutGrid },
+  { href: '/play/daily', label: 'Daily', icon: Flame },
+  { href: '/hall-of-fame', label: 'Profile', icon: Trophy },
+  { href: '/about', label: 'About', icon: Info },
 ];
+
+type Toast = { k: number; kind: 'msg'; text: string } | { k: number; kind: 'ach'; id: string };
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const store = useArcadeStore();
   const path = usePathname();
-  const router = useRouter();
+  const [mounted, setMounted] = useState(false);
   const [muted, setMutedState] = useState(true);
   const [boss, setBoss] = useState(false);
-  const [toastMsg, setToast] = useState<{ msg: string; k: number } | null>(null);
-  const [q, setQ] = useState('');
-  const [open, setOpen] = useState(false);
-  const [hi, setHi] = useState(0);
-  const searchRef = useRef<HTMLInputElement>(null);
+  const [palette, setPalette] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [pad, setPad] = useState(false);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const kRef = useRef(0);
 
-  useEffect(() => { setMutedState(isMuted()); return onMuteChange(setMutedState); }, []);
-  useEffect(() => {
-    const on = (e: Event) => setToast({ msg: (e as CustomEvent<string>).detail, k: Date.now() });
-    window.addEventListener('arcadia:toast', on);
-    return () => window.removeEventListener('arcadia:toast', on);
+  useEffect(() => { setMounted(true); setMutedState(isMuted()); return onMuteChange(setMutedState); }, []);
+  useEffect(() => onPadChange(c => { setPad(c); if (c) toast('Controller connected — you can play with it'); }), []);
+  useEffect(() => { setPad(pollPad().connected); }, []);
+
+  // Retroactively award anything an existing save already earned.
+  useEffect(() => { evaluate(); }, []);
+
+  const push = useCallback((t: { kind: 'msg'; text: string } | { kind: 'ach'; id: string }) => {
+    const k = ++kRef.current;
+    setToasts(l => [...l.slice(-3), { ...t, k }]);
+    setTimeout(() => setToasts(l => l.filter(x => x.k !== k)), t.kind === 'ach' ? 4600 : 2600);
   }, []);
   useEffect(() => {
-    if (!toastMsg) return;
-    const t = setTimeout(() => setToast(null), 2300);
-    return () => clearTimeout(t);
-  }, [toastMsg]);
-
-  const results = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return [];
-    return GAMES.filter(g => (g.title + ' ' + g.tagline + ' ' + g.tags.join(' ')).toLowerCase().includes(s)).slice(0, 6);
-  }, [q]);
-
-  const launch = useCallback((id: string) => {
-    setQ(''); setOpen(false); searchRef.current?.blur();
-    router.push(`/play/${id}`);
-  }, [router]);
+    const onMsg = (e: Event) => push({ kind: 'msg', text: (e as CustomEvent<string>).detail });
+    const onAch = (e: Event) => push({ kind: 'ach', id: (e as CustomEvent<string>).detail });
+    window.addEventListener('arcadia:toast', onMsg);
+    window.addEventListener('arcadia:achievement', onAch);
+    return () => { window.removeEventListener('arcadia:toast', onMsg); window.removeEventListener('arcadia:achievement', onAch); };
+  }, [push]);
 
   const enterBoss = useCallback(() => {
     window.dispatchEvent(new Event('arcadia:pause'));
+    setPalette(false); setSettings(false);
     setBoss(true);
+    bumpMeta('boss');
+    evaluate();
   }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || boss) return;
+      if (boss) return;
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); setPalette(p => !p); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === '`') { e.preventDefault(); enterBoss(); return; }
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
       if (document.body.dataset.kbd === 'game') return;
-      if (e.key === '/') { e.preventDefault(); searchRef.current?.focus(); setOpen(true); }
+      if (e.key === '/') { e.preventDefault(); setPalette(true); }
       else if (e.key === 'm' || e.key === 'M') setMuted(!isMuted());
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [boss, enterBoss]);
 
+  // Pause any running cabinet while an overlay is open.
+  useEffect(() => { if (palette || settings) window.dispatchEvent(new Event('arcadia:pause')); }, [palette, settings]);
+
   const dailyDone = store.daily.last === dayKey();
   const active = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
+  const lv = levelOf(mounted ? xpOf(store) : 0);
+  const favs = store.favs.map(id => GAME_BY_ID[id]).filter(Boolean).slice(0, 6);
+  const recent = store.recent.map(id => GAME_BY_ID[id]).filter(Boolean).filter(g => !store.favs.includes(g.id)).slice(0, 4);
 
   if (boss) return <BossScreen onExit={() => setBoss(false)} />;
 
   return (
-    <div className="ar">
+    <div className={`ar${path.startsWith('/play') ? ' playing' : ''}`}>
       <a href="#main" className="skip">Skip to content</a>
-      <header className="top">
-        <div className="top-in">
-          <Link href="/" className="brand" aria-label="Arcadia home">
-            <Logo />
-            <span className="brand-word">ARCADIA</span>
+
+      {/* ── Sidebar (desktop) ── */}
+      <aside className="side" aria-label="Sidebar">
+        <Link href="/" className="brand" aria-label="Arcadia home">
+          <Logo />
+          <span className="brand-word">ARCADIA<small>BROWSER ARCADE</small></span>
+        </Link>
+        <nav className="nav-g" aria-label="Primary">
+          {NAV.map(({ href, label, icon: I }) => (
+            <Link key={href} href={href} className={`nav-i${active(href) ? ' on' : ''}`} aria-current={active(href) ? 'page' : undefined}>
+              <I size={18} strokeWidth={1.8} />
+              {label}
+              {href === '/play/daily' && mounted && (dailyDone ? <Check size={15} className="done" aria-label="played today" /> : <span className="live">NEW</span>)}
+              {href === '/games' && <span className="nav-k"><Kc>{GAMES.length}</Kc></span>}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="nav-l">Favourites</div>
+        <div className="nav-g">
+          {mounted && favs.length > 0 ? favs.map(g => (
+            <Link key={g.id} href={`/play/${g.id}`} className="fav-i" style={{ ['--c' as string]: g.color }}>
+              <span className="mini"><PixelIcon rows={g.icon} color={g.color} /></span>{g.title}
+            </Link>
+          )) : <p className="side-empty">Star a cabinet to pin it here.</p>}
+        </div>
+        {mounted && recent.length > 0 && (
+          <>
+            <div className="nav-l">Recently played</div>
+            <div className="nav-g">
+              {recent.map(g => (
+                <Link key={g.id} href={`/play/${g.id}`} className="fav-i">
+                  <span className="mini"><PixelIcon rows={g.icon} color={g.color} /></span>{g.title}
+                </Link>
+              ))}
+            </div>
+          </>
+        )}
+
+        <div className="side-foot">
+          <Link href="/hall-of-fame" className="pcard" aria-label="Your profile">
+            <span className="avatar">{(mounted && store.initials) || 'P1'}<span className="lvl">{lv.level}</span></span>
+            <span className="pcard-t">
+              <b>{(mounted && store.initials) || 'Player 1'} <span>· {lv.rank}</span></b>
+              <Bar pct={lv.pct} tone="brand" />
+              <small>{lv.need - lv.into} XP to level {lv.level + 1}</small>
+            </span>
           </Link>
+        </div>
+      </aside>
 
-          <nav className="nav" aria-label="Primary">
-            {NAV.map(n => (
-              <Link key={n.href} href={n.href} className={active(n.href) ? 'on' : ''} aria-current={active(n.href) ? 'page' : undefined}>
-                {n.label}
-                {n.href === '/play/daily' && !dailyDone && <span className="dot" aria-label="not played today" />}
-              </Link>
-            ))}
-          </nav>
-
-          <div className="launcher">
-            <label className="search">
-              <svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="6" cy="6" r="4.5" /><path d="M9.5 9.5L13 13" /></svg>
-              <span className="sr">Find a game</span>
-              <input
-                ref={searchRef}
-                value={q}
-                placeholder="Find a game"
-                onChange={e => { setQ(e.target.value); setOpen(true); setHi(0); }}
-                onFocus={() => setOpen(true)}
-                onBlur={() => setTimeout(() => setOpen(false), 120)}
-                onKeyDown={e => {
-                  if (e.key === 'ArrowDown') { e.preventDefault(); setHi(h => Math.min(h + 1, results.length - 1)); }
-                  else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(h - 1, 0)); }
-                  else if (e.key === 'Enter' && results[hi]) launch(results[hi].id);
-                  else if (e.key === 'Escape') { setQ(''); (e.target as HTMLInputElement).blur(); }
-                }}
-                aria-expanded={open && results.length > 0}
-                aria-controls="launcher-list"
-                role="combobox"
-                aria-autocomplete="list"
-              />
-              <Kc>/</Kc>
-            </label>
-            {open && results.length > 0 && (
-              <ul className="launcher-list" id="launcher-list" role="listbox">
-                {results.map((g, i) => (
-                  <li key={g.id} role="option" aria-selected={i === hi}>
-                    <button onMouseDown={e => e.preventDefault()} onClick={() => launch(g.id)} onMouseEnter={() => setHi(i)} className={i === hi ? 'hi' : ''} style={{ ['--c' as string]: g.color }}>
-                      <span className="ll-ico"><PixelIcon rows={g.icon} color={g.color} /></span>
-                      <span className="ll-t">{g.title}<small>{TAG_LABEL[g.tags[0]]} · ~{g.mins} min</small></span>
-                      {i === hi && <Kc>Enter</Kc>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className="tools">
-            <button className="icon-btn" aria-pressed={!muted} onClick={() => setMuted(!muted)} title={muted ? 'Sound off (M)' : 'Sound on (M)'} aria-label="Toggle sound">
-              <svg width="18" height="18" viewBox="0 0 9 9" shapeRendering="crispEdges" fill="currentColor">
-                <path d="M1 3h2v3H1zM3 2h1v5H3zM4 1h1v7H4z" />
-                {muted ? <path d="M6 3h1v1H6zM8 3h1v1H8zM7 4h1v1H7zM6 5h1v1H6zM8 5h1v1H8z" /> : <path d="M6 3h1v3H6zM7 2h1v1H7zM8 3h1v3H8zM7 6h1v1H7z" />}
-              </svg>
+      <div className="content">
+        {/* ── Topbar ── */}
+        <header className="topbar">
+          <Link href="/" className="top-brand" aria-label="Arcadia home"><Logo /></Link>
+          <button className="search-trigger" onClick={() => setPalette(true)} aria-label="Search games and commands">
+            <Search size={17} strokeWidth={1.8} />
+            <span>Search {GAMES.length} games, jump anywhere…</span>
+            <Kc>/</Kc>
+          </button>
+          <div className="top-tools">
+            {pad && <span className="pad-ind" title="Controller connected"><Gamepad2 size={14} />Pad</span>}
+            <button className="ibtn" aria-pressed={!muted} onClick={() => setMuted(!muted)} title={muted ? 'Sound off (M)' : 'Sound on (M)'} aria-label="Toggle sound">
+              {muted ? <VolumeX size={18} strokeWidth={1.8} /> : <Volume2 size={18} strokeWidth={1.8} />}
             </button>
-            <button className="icon-btn" aria-pressed={store.crt} onClick={() => setCrt(!store.crt)} title="CRT scanlines" aria-label="Toggle CRT scanlines">
-              <svg width="18" height="18" viewBox="0 0 9 9" shapeRendering="crispEdges" fill="currentColor">
-                <path d="M1 1h7v1H1zM1 2h1v5H1zM7 2h1v5H7zM1 7h7v1H1z" />
-                {store.crt && <path d="M3 3h3v1H3zM3 5h3v1H3z" opacity="0.6" />}
-              </svg>
-            </button>
+            <div className="pop-wrap">
+              <button className={`ibtn${settings ? ' on' : ''}`} aria-expanded={settings} onClick={() => setSettings(s => !s)} title="Settings" aria-label="Settings">
+                <Settings2 size={18} strokeWidth={1.8} />
+              </button>
+              {settings && <SettingsPanel onClose={() => setSettings(false)} />}
+            </div>
             <button className="boss-btn" onClick={enterBoss} title="Boss key: instantly hide the arcade behind a spreadsheet">
               <span className="lbl">Boss key</span><Kc>`</Kc>
             </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="main" id="main">{children}</main>
+        <main className="main" id="main">{children}</main>
 
-      <footer className="foot-wrap">
-        <div className="foot">
-          <div>
-            <h4>ARCADIA</h4>
-            <p>The arcade that lives in a browser tab. {GAMES.length} games inspired by the golden age, no installs, no accounts. Your scores stay on your device.</p>
+        <footer className="foot">
+          <div className="foot-in">
+            <div>
+              <h4>ARCADIA</h4>
+              <p>The arcade that lives in a browser tab. {GAMES.length} original cabinets inspired by the golden age. No installs, no accounts — your scores stay on your device.</p>
+            </div>
+            <div>
+              <h4>PLAY</h4>
+              <ul>
+                <li><Link href="/games">Library</Link></li>
+                <li><Link href="/play/daily">Daily challenge</Link></li>
+                <li><Link href="/hall-of-fame">Profile &amp; achievements</Link></li>
+              </ul>
+            </div>
+            <div>
+              <h4>OFFICE MODE</h4>
+              <ul>
+                <li>Silent until you ask<Kc>M</Kc></li>
+                <li>Boss key<Kc>`</Kc></li>
+                <li>Pause<Kc>P</Kc></li>
+                <li>Search<Kc>/</Kc></li>
+              </ul>
+            </div>
+            <div>
+              <h4>MORE</h4>
+              <ul>
+                <li><Link href="/about">Our story</Link></li>
+                <li><Link href="/creator">The creator</Link></li>
+              </ul>
+            </div>
+            <div className="legal"><span>© ARCADIA · INSERT COIN TO CONTINUE</span><span className="blink">FREE PLAY</span></div>
           </div>
-          <div>
-            <h4>PLAY</h4>
-            <ul>
-              <li><Link href="/games">All games</Link></li>
-              <li><Link href="/play/daily">Daily challenge</Link></li>
-              <li><Link href="/hall-of-fame">Hall of Fame</Link></li>
-            </ul>
-          </div>
-          <div>
-            <h4>OFFICE MODE</h4>
-            <ul>
-              <li>Silent until you ask<Kc>M</Kc></li>
-              <li>Boss key<Kc>`</Kc></li>
-              <li>Pause<Kc>P</Kc></li>
-              <li>Fullscreen<Kc>F</Kc></li>
-            </ul>
-          </div>
-          <div>
-            <h4>ARCADIA</h4>
-            <ul>
-              <li><Link href="/about">About</Link></li>
-              <li><Link href="/about">Our story</Link></li>
-            </ul>
-          </div>
-          <div className="legal"><span>© ARCADIA · INSERT COIN TO CONTINUE</span><span className="blink">FREE PLAY</span></div>
-        </div>
-      </footer>
+        </footer>
+      </div>
 
-      {toastMsg && <div key={toastMsg.k} className="toast" role="status">{toastMsg.msg}</div>}
+      {/* ── Mobile tab bar (hidden while playing: the touch pad needs the room) ── */}
+      {!path.startsWith('/play') && <nav className="tabbar" aria-label="Primary">
+        {NAV.slice(0, 4).map(({ href, label, icon: I }) => (
+          <Link key={href} href={href} className={active(href) ? 'on' : ''} aria-current={active(href) ? 'page' : undefined}>
+            <I size={20} strokeWidth={1.8} />{label}
+            {href === '/play/daily' && mounted && !dailyDone && <span className="dot" />}
+          </Link>
+        ))}
+      </nav>}
+
+      {palette && <CommandPalette onClose={() => setPalette(false)} onBoss={enterBoss} />}
+
+      <div className="toasts" aria-live="polite">
+        {toasts.map(t => t.kind === 'msg'
+          ? <div key={t.k} className="toast" role="status">{t.text}</div>
+          : ACH_BY_ID[t.id] && (
+            <div key={t.k} className="ach-toast" role="status">
+              <AchIcon icon={ACH_BY_ID[t.id].icon} />
+              <div><small>UNLOCKED · +{ACH_BY_ID[t.id].pts * 10} XP</small><b>{ACH_BY_ID[t.id].title}</b><p>{ACH_BY_ID[t.id].desc}</p></div>
+            </div>
+          ))}
+      </div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { GameFactory } from '../core/types';
-import { C, Particles, text } from '../core/draw';
+import { C, Particles, Rings, text, vignetteSoft } from '../core/draw';
 
 interface Wall { d: number; t: number; sides: number } // sides: 6-bit mask of occupied sectors
 
@@ -11,7 +11,9 @@ const hexspin: GameFactory = (api) => {
   let walls: Wall[] = [];
   let ang = -Math.PI / 2, rot = 0, rotSpeed = 1.2, flipIn = 6, wallSpeed = 230;
   let nextAt = 0, t = 0, dead = false, deadT = 0, beat = 0, lastSec = 0;
-  const fx = new Particles(200);
+  const fx = new Particles(300);
+  const rings = new Rings();
+  let lastLvl = 0;
 
   const push = (mask: number, gap: number, thick = 22) => { walls.push({ d: 460 + nextAt, t: thick, sides: mask & 63 }); nextAt += gap; };
   const pattern = () => {
@@ -30,8 +32,11 @@ const hexspin: GameFactory = (api) => {
 
   return {
     update(dt) {
-      fx.update(dt);
-      if (dead) { deadT += dt; rot += rotSpeed * dt * 0.2; if (deadT > 1.3) api.gameOver({ message: `${t.toFixed(2)} seconds` }); return; }
+      fx.update(dt); rings.update(dt);
+      if (dead) { deadT += dt; rot += rotSpeed * dt * 0.2; if (deadT > 1.3) api.gameOver({ message: `${t.toFixed(2)} seconds`, stats: { seconds: Math.floor(t) } }); return; }
+      const lvlNow = t < 10 ? 0 : t < 20 ? 1 : t < 30 ? 2 : t < 45 ? 3 : t < 60 ? 4 : 5;
+      if (lvlNow !== lastLvl) { lastLvl = lvlNow; rings.add(cx, cy, '#ffffff', 420, 0.7, 6); api.flash('#ffffff', 0.18); sfx.levelUp(); }
+      api.intensity(0.5 + Math.min(0.5, t / 60));
       t += dt; beat += dt;
       api.setScore(Math.floor(t));
       if (Math.floor(t) !== lastSec) { lastSec = Math.floor(t); if (lastSec % 10 === 0 && lastSec) sfx.power(); else sfx.tick(); }
@@ -56,7 +61,8 @@ const hexspin: GameFactory = (api) => {
       if (nextAt < 300) pattern();
 
       if (blockedAt(sectorOf(ang), PR - 2, PR + 8)) {
-        dead = true; sfx.boom(); api.shake(16);
+        dead = true; sfx.bigBoom(); api.shake(18); api.hitstop(0.12); api.flash('#ffffff', 0.35);
+        rings.add(cx + Math.cos(ang) * PR, cy + Math.sin(ang) * PR, '#ffffff', 120, 0.5, 5);
         fx.burst(cx + Math.cos(ang) * PR, cy + Math.sin(ang) * PR, 40, C.white, 240, 0.9, 3);
       }
     },
@@ -97,7 +103,8 @@ const hexspin: GameFactory = (api) => {
         g.fillStyle = '#fff'; g.beginPath(); g.moveTo(9, 0); g.lineTo(-5, -7); g.lineTo(-5, 7); g.closePath(); g.fill();
         g.restore();
       }
-      fx.render(g);
+      fx.render(g); rings.render(g);
+      vignetteSoft(g, w, h, 0.5);
 
       g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(w - 128, 0, 128, 40);
       text(g, t.toFixed(2), w - 14, 13, { size: 14, align: 'right', color: '#fff' });

@@ -20,7 +20,8 @@ const solitaire: GameFactory = (api) => {
   const history: string[] = [];
   let drag: { cards: Card[]; from: PileRef; ox: number; oy: number; sx: number; sy: number; moved: boolean } | null = null;
   let won = false, wonT = 0, autoT = 0, autoplay = false, clock = 0, moves = 0;
-  const fx = new Particles(400, 400);
+  const fx = new Particles(500, 400);
+  fx.additive = false; // confetti keeps its colour on the felt
 
   // deal
   const deck: Card[] = [];
@@ -67,7 +68,7 @@ const solitaire: GameFactory = (api) => {
     const src = pile(from), cards = src.splice(src.length - n, n);
     pile(to).push(...cards);
     moves++;
-    if (to.kind === 'found') { api.addScore(10); sfx.coin(); }
+    if (to.kind === 'found') { api.addScore(10); sfx.chain(found[to.i].length); fx.sparks(COLX(3 + to.i) + CW / 2, TOPY + CH / 2, 8, '#ffd23f', 160, 0.35); }
     else if (from.kind === 'waste') { api.addScore(5); sfx.bounce(); }
     else if (from.kind === 'found') { api.addScore(-15); sfx.bounce(); }
     else sfx.bounce();
@@ -146,7 +147,7 @@ const solitaire: GameFactory = (api) => {
       if (won) {
         wonT += dt;
         if (Math.random() < 0.5) fx.burst(Math.random() * w, Math.random() * h * 0.6, 8, api.pick([C.yellow, C.pink, C.cyan, C.green]), 160, 1);
-        if (wonT > 2.2) api.gameOver({ win: true, message: `Solved in ${fmtTime(clock)} · ${moves} moves` });
+        if (wonT > 2.2) api.gameOver({ win: true, message: `Solved in ${fmtTime(clock)} · ${moves} moves`, stats: { moves, seconds: Math.round(clock) } });
         return;
       }
       clock += dt;
@@ -164,7 +165,7 @@ const solitaire: GameFactory = (api) => {
         }
       }
       if (found.every(f => f.length === 13)) {
-        won = true; api.addScore(Math.max(0, Math.round(600 - clock))); sfx.win();
+        won = true; api.addScore(Math.max(0, Math.round(600 - clock))); sfx.win(); api.flash('#ffd23f', 0.2);
         return;
       }
 
@@ -174,7 +175,7 @@ const solitaire: GameFactory = (api) => {
       if (p.pressed) {
         // header buttons
         if (p.y < 36) {
-          if (p.x > w - 100) { api.gameOver({ message: `Resigned · ${found.reduce((s, f) => s + f.length, 0)}/52 home` }); return; }
+          if (p.x > w - 100) { api.gameOver({ message: `Resigned · ${found.reduce((s, f) => s + f.length, 0)}/52 home`, stats: { home: found.reduce((s, f) => s + f.length, 0) } }); return; }
           if (p.x > w - 190 && history.length) { restore(history.pop()!); sfx.blip(); return; }
         }
         const ht = hit(p.x, p.y);

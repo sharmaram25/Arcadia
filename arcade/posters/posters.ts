@@ -1,4 +1,5 @@
 // One hand-composed flyer per cabinet. 600x800 logical units, painted once and cached.
+import { GAME_BY_ID } from '../catalog';
 import {
   type G, burst, floorGrid, frame, glow, halftone, label, mountains, rays, rng, rrect, sky, sprite, stars, sun, title, vector,
 } from './kit';
@@ -134,7 +135,7 @@ const P: Record<string, Painter> = {
     halftone(g, 0, 470, PW, 200, 'rgba(255,210,63,0.18)', 8, false);
     title(g, 'FUSE', 300, T2a, { size: 84, top: '#fffbe8', mid: '#ffd23f', bot: '#b35a00', glowColor: '#ffb000', outline: '#1a0b00', depthColor: '#3a1c00' });
     title(g, '2048', 300, T2b, { size: 64, top: '#fffbe8', mid: '#ffd23f', bot: '#b35a00', outline: '#1a0b00', depthColor: '#3a1c00' });
-    frame(g, PW, PH, { accent: '#ffd23f', accent2: '#ff8a3d', accent3: '#d61f45', tagline: 'Slide it. Merge it. Make history.', genre: 'PUZZLE', year: 1984, isNew: true }, 2);
+    frame(g, PW, PH, { accent: '#ffd23f', accent2: '#ff8a3d', accent3: '#d61f45', tagline: 'Slide it. Merge it. Make history.', genre: 'PUZZLE', year: 1984 }, 2);
   },
 
   glide(g) {
@@ -163,7 +164,7 @@ const P: Record<string, Painter> = {
     g.restore();
     title(g, 'NEON', 300, T2a, { size: 64, top: '#ffffff', mid: '#9ffcff', bot: '#ff4fa3', glowColor: '#5ef2ff', outline: '#10001f', skew: -0.12 });
     title(g, 'GLIDE', 300, T2b, { size: 80, top: '#ffffff', mid: '#9ffcff', bot: '#ff4fa3', glowColor: '#ff4fa3', outline: '#10001f', skew: -0.12 });
-    frame(g, PW, PH, { accent: '#5ef2ff', accent2: '#ff4fa3', accent3: '#7a1fff', tagline: 'One button. No mercy.', genre: 'ONE-BUTTON', year: 1985, isNew: true }, 3);
+    frame(g, PW, PH, { accent: '#5ef2ff', accent2: '#ff4fa3', accent3: '#7a1fff', tagline: 'One button. No mercy.', genre: 'ONE-BUTTON', year: 1985 }, 3);
   },
 
   sweeper(g) {
@@ -193,7 +194,7 @@ const P: Record<string, Painter> = {
       glow(g, '#ffcf4a', 14, () => { g.fillStyle = '#ffcf4a'; g.beginPath(); g.moveTo(x + 4, y); g.lineTo(x + 34, y + 12); g.lineTo(x + 4, y + 24); g.fill(); });
     }
     title(g, 'SWEEPER', 300, T1, { size: 70, top: '#ffffff', mid: '#c9d3f5', bot: '#4c5880', glowColor: '#5ea8ff', outline: '#05070d', depthColor: '#1a2238' });
-    frame(g, PW, PH, { accent: '#ffcf4a', accent2: '#ff5a5f', accent3: '#5ea8ff', tagline: 'Think twice. Click once.', genre: 'LOGIC', year: 1983, isNew: true }, 4);
+    frame(g, PW, PH, { accent: '#ffcf4a', accent2: '#ff5a5f', accent3: '#5ea8ff', tagline: 'Think twice. Click once.', genre: 'LOGIC', year: 1983 }, 4);
   },
 
   typestorm(g) {
@@ -220,7 +221,7 @@ const P: Record<string, Painter> = {
     halftone(g, 0, 470, PW, 120, 'rgba(255,79,163,0.2)', 7, false);
     title(g, 'TYPE', 300, T2a, { size: 72, top: '#ffffff', mid: '#ffc2e4', bot: '#ff2f8a', glowColor: '#ff4fa3', outline: '#14001a', skew: -0.1 });
     title(g, 'STORM', 300, T2b, { size: 78, top: '#ffffff', mid: '#ffc2e4', bot: '#ff2f8a', glowColor: '#ff4fa3', outline: '#14001a', skew: -0.1 });
-    frame(g, PW, PH, { accent: '#ff4fa3', accent2: '#ffcf4a', accent3: '#7a1fff', tagline: 'Your keyboard is the last line of defence.', genre: 'TYPING', year: 1986, isNew: true }, 5);
+    frame(g, PW, PH, { accent: '#ff4fa3', accent2: '#ffcf4a', accent3: '#7a1fff', tagline: 'Your keyboard is the last line of defence.', genre: 'TYPING', year: 1986 }, 5);
   },
 
   solitaire(g) {
@@ -245,7 +246,7 @@ const P: Record<string, Painter> = {
     g.strokeStyle = '#ffcf4a'; g.lineWidth = 2; rrect(g, -50, -74, 100, 148, 8); g.stroke();
     g.restore();
     title(g, 'SOLITAIRE', 300, T1, { size: 62, top: '#fffdf2', mid: '#ffe8a3', bot: '#b8841f', glowColor: '#ffcf4a', outline: '#02100a', depthColor: '#062818' });
-    frame(g, PW, PH, { accent: '#ffcf4a', accent2: '#c8323a', accent3: '#f6f2e6', tagline: 'The patience game, dealt fresh.', genre: 'CARDS', year: 1990, isNew: true }, 6);
+    frame(g, PW, PH, { accent: '#ffcf4a', accent2: '#c8323a', accent3: '#f6f2e6', tagline: 'The patience game, dealt fresh.', genre: 'CARDS', year: 1990 }, 6);
   },
 
   asteroids(g) {
@@ -288,7 +289,7 @@ const P: Record<string, Painter> = {
     sprite(g, RUNNER, { o: '#1a0410', w: '#ffe0c2', k: '#1a0410', c: '#ff8a3d' }, 230, 220, 12);
     title(g, 'PIXEL', 300, T2a, { size: 66, top: '#fff6d8', mid: '#ffe066', bot: '#ff2f6d', glowColor: '#ff8a3d', outline: '#1a0005', skew: -0.15 });
     title(g, 'DASH', 300, T2b, { size: 86, top: '#fff6d8', mid: '#ffe066', bot: '#ff2f6d', glowColor: '#ff8a3d', outline: '#1a0005', skew: -0.15 });
-    frame(g, PW, PH, { accent: '#ff8a3d', accent2: '#ffe066', accent3: '#ff2f6d', tagline: 'It only gets faster.', genre: 'RUNNER', year: 1986, isNew: true }, 8);
+    frame(g, PW, PH, { accent: '#ff8a3d', accent2: '#ffe066', accent3: '#ff2f6d', tagline: 'It only gets faster.', genre: 'RUNNER', year: 1986 }, 8);
   },
 
   hexspin(g) {
@@ -316,7 +317,7 @@ const P: Record<string, Painter> = {
     g.fillStyle = '#ff4757'; g.beginPath(); for (let k = 0; k < 6; k++) g.lineTo(Math.cos(k * Math.PI / 3) * 14, Math.sin(k * Math.PI / 3) * 14); g.fill();
     g.restore();
     title(g, 'HEX SPIN', 300, T1, { size: 70, top: '#ffffff', mid: '#ffc2c6', bot: '#c4001a', glowColor: '#ff4757', outline: '#0a0003', depthColor: '#3a0008' });
-    frame(g, PW, PH, { accent: '#ff4757', accent2: '#ffffff', accent3: '#ff9a9f', tagline: 'The walls are closing in.', genre: 'REFLEX', year: 1983, isNew: true }, 9);
+    frame(g, PW, PH, { accent: '#ff4757', accent2: '#ffffff', accent3: '#ff9a9f', tagline: 'The walls are closing in.', genre: 'REFLEX', year: 1983 }, 9);
   },
 
   skystack(g) {
@@ -340,7 +341,7 @@ const P: Record<string, Painter> = {
     // falling slice
     g.save(); g.translate(430, 230); g.rotate(0.5); g.fillStyle = '#ffcf4a'; g.fillRect(0, 0, 40, 34); g.restore();
     title(g, 'SKY STACK', 300, T1, { size: 64, top: '#ffffff', mid: '#fff3b0', bot: '#ff8a3d', glowColor: '#ffffff', outline: '#08203f', depthColor: '#0b2a5a' });
-    frame(g, PW, PH, { accent: '#5ef2ff', accent2: '#ffcf4a', accent3: '#ff4fa3', tagline: 'Drop it perfect.', genre: 'ONE-BUTTON', year: 1984, isNew: true }, 10);
+    frame(g, PW, PH, { accent: '#5ef2ff', accent2: '#ffcf4a', accent3: '#ff4fa3', tagline: 'Drop it perfect.', genre: 'ONE-BUTTON', year: 1984 }, 10);
   },
 
   gemswap(g) {
@@ -361,7 +362,7 @@ const P: Record<string, Painter> = {
     const r = rng(2);
     for (let i = 0; i < 24; i++) { const x = r() * PW, y = 80 + r() * 460; g.fillStyle = '#fff'; g.fillRect(x - 6, y, 13, 1); g.fillRect(x, y - 6, 1, 13); }
     title(g, 'GEM SWAP', 300, T1, { size: 70, top: '#ffffff', mid: '#ffc2e4', bot: '#c2006b', glowColor: '#ff4fa3', outline: '#14001a', depthColor: '#3a0a3f' });
-    frame(g, PW, PH, { accent: '#ff4fa3', accent2: '#5ef2ff', accent3: '#ffcf4a', tagline: 'Match three. Chain everything.', genre: 'PUZZLE', year: 1988, isNew: true }, 11);
+    frame(g, PW, PH, { accent: '#ff4fa3', accent2: '#5ef2ff', accent3: '#ffcf4a', tagline: 'Match three. Chain everything.', genre: 'PUZZLE', year: 1988 }, 11);
   },
 
   shield(g) {
@@ -393,7 +394,7 @@ const P: Record<string, Painter> = {
     g.fillStyle = '#ffcf4a'; g.beginPath(); g.moveTo(270, 560); g.lineTo(300, 520); g.lineTo(330, 560); g.fill();
     title(g, 'CITY', 300, T2a, { size: 72, top: '#ffffff', mid: '#ffe8a3', bot: '#ff5a1f', glowColor: '#ffcf4a', outline: '#0a0010' });
     title(g, 'SHIELD', 300, T2b, { size: 78, top: '#ffffff', mid: '#ffe8a3', bot: '#ff5a1f', glowColor: '#ffcf4a', outline: '#0a0010' });
-    frame(g, PW, PH, { accent: '#ffcf4a', accent2: '#ff5a5f', accent3: '#5ef2ff', tagline: 'Six cities. One trigger finger.', genre: 'DEFENCE', year: 1980, isNew: true }, 12);
+    frame(g, PW, PH, { accent: '#ffcf4a', accent2: '#ff5a5f', accent3: '#5ef2ff', tagline: 'Six cities. One trigger finger.', genre: 'DEFENCE', year: 1980 }, 12);
   },
 
   echo(g) {
@@ -414,7 +415,7 @@ const P: Record<string, Painter> = {
     // sound rings
     for (let i = 1; i <= 3; i++) { g.strokeStyle = `rgba(167,139,250,${0.4 / i})`; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, R + i * 26, 0, Math.PI * 2); g.stroke(); }
     title(g, 'ECHO', 300, T1, { size: 92, top: '#ffffff', mid: '#e1d6ff', bot: '#6d28d9', glowColor: '#a78bfa', outline: '#07031a', depthColor: '#1d0b3d' });
-    frame(g, PW, PH, { accent: '#a78bfa', accent2: '#4dff8a', accent3: '#ff4757', tagline: 'Watch. Remember. Repeat.', genre: 'MEMORY', year: 1978, isNew: true }, 13);
+    frame(g, PW, PH, { accent: '#a78bfa', accent2: '#4dff8a', accent3: '#ff4757', tagline: 'Watch. Remember. Repeat.', genre: 'MEMORY', year: 1978 }, 13);
   },
 
   lander(g) {
@@ -441,7 +442,7 @@ const P: Record<string, Painter> = {
     g.restore();
     title(g, 'LUNAR', 300, T2a, { size: 66, top: '#ffffff', mid: '#e6e8f5', bot: '#5a6080', glowColor: '#ffffff', outline: '#000' });
     title(g, 'DROP', 300, T2b, { size: 84, top: '#ffffff', mid: '#e6e8f5', bot: '#5a6080', glowColor: '#ffffff', outline: '#000' });
-    frame(g, PW, PH, { accent: '#f2f4ff', accent2: '#4dff8a', accent3: '#ff8a3d', tagline: 'Gentle hands. Low fuel.', genre: 'VECTOR SIM', year: 1979, isNew: true }, 14);
+    frame(g, PW, PH, { accent: '#f2f4ff', accent2: '#4dff8a', accent3: '#ff8a3d', tagline: 'Gentle hands. Low fuel.', genre: 'VECTOR SIM', year: 1979 }, 14);
   },
 
   trails(g) {
@@ -467,7 +468,7 @@ const P: Record<string, Painter> = {
     glow(g, '#ff8a3d', 30, () => { g.fillStyle = '#ffe2c8'; g.fillRect(260, 420, 22, 26); });
     title(g, 'LIGHT', 300, T2a, { size: 70, top: '#ffffff', mid: '#b8f8ff', bot: '#0a7ea8', glowColor: '#5ef2ff', outline: '#000208' });
     title(g, 'TRAILS', 300, T2b, { size: 76, top: '#ffffff', mid: '#b8f8ff', bot: '#0a7ea8', glowColor: '#5ef2ff', outline: '#000208' });
-    frame(g, PW, PH, { accent: '#5ef2ff', accent2: '#ff8a3d', accent3: '#1aa7c9', tagline: 'Leave them nowhere to turn.', players: '1P VS CPU', genre: 'DUEL', year: 1982, isNew: true }, 15);
+    frame(g, PW, PH, { accent: '#5ef2ff', accent2: '#ff8a3d', accent3: '#1aa7c9', tagline: 'Leave them nowhere to turn.', players: '1P VS CPU', genre: 'DUEL', year: 1982 }, 15);
   },
 
   dodge(g) {
@@ -492,7 +493,7 @@ const P: Record<string, Painter> = {
     g.fillStyle = '#ff4fa3'; g.beginPath(); g.arc(300, 495, 4, 0, Math.PI * 2); g.fill();
     title(g, 'BULLET', 300, T2a, { size: 66, top: '#ffffff', mid: '#ffc2e4', bot: '#a8006a', glowColor: '#ff4fa3', outline: '#0a0012' });
     title(g, 'WALTZ', 300, T2b, { size: 76, top: '#ffffff', mid: '#ffc2e4', bot: '#a8006a', glowColor: '#ff4fa3', outline: '#0a0012' });
-    frame(g, PW, PH, { accent: '#ff4fa3', accent2: '#ffcf4a', accent3: '#5ef2ff', tagline: 'Dance between a thousand bullets.', genre: 'SURVIVAL', year: 1995, isNew: true }, 16);
+    frame(g, PW, PH, { accent: '#ff4fa3', accent2: '#ffcf4a', accent3: '#5ef2ff', tagline: 'Dance between a thousand bullets.', genre: 'SURVIVAL', year: 1995 }, 16);
   },
 
   reflex(g) {
@@ -508,7 +509,7 @@ const P: Record<string, Painter> = {
     vector(g, '#ffffff', 3, () => { g.beginPath(); g.arc(320, 300, 60, 0, Math.PI * 2); g.moveTo(320, 220); g.lineTo(320, 270); g.moveTo(320, 330); g.lineTo(320, 380); g.moveTo(240, 300); g.lineTo(290, 300); g.moveTo(350, 300); g.lineTo(400, 300); });
     burst(g, 130, 520, 46, '#ffcf4a', '+300');
     title(g, 'REFLEX', 300, T1, { size: 84, top: '#ffffff', mid: '#ffd0d4', bot: '#c4001a', glowColor: '#ff4757', outline: '#0d0204', depthColor: '#3a0008', skew: -0.1 });
-    frame(g, PW, PH, { accent: '#ff4757', accent2: '#ffffff', accent3: '#ffcf4a', tagline: 'How fast are your hands, really?', genre: 'AIM', year: 1987, isNew: true }, 17);
+    frame(g, PW, PH, { accent: '#ff4757', accent2: '#ffffff', accent3: '#ffcf4a', tagline: 'How fast are your hands, really?', genre: 'AIM', year: 1987 }, 17);
   },
 
   lexicon(g) {
@@ -528,7 +529,7 @@ const P: Record<string, Painter> = {
       label(g, j === 3 && i === 4 ? 'E' : ch, x + S / 2, y + S / 2 + 14, 34, '#ffffff');
     }));
     title(g, 'LEXICON', 300, T1, { size: 74, top: '#ffffff', mid: '#c8ffd9', bot: '#13804a', glowColor: '#4dff8a', outline: '#020a05', depthColor: '#0f2a1a' });
-    frame(g, PW, PH, { accent: '#4dff8a', accent2: '#e2b322', accent3: '#2a3140', tagline: 'Six guesses. Five letters.', genre: 'WORD', year: 1987, isNew: true }, 18);
+    frame(g, PW, PH, { accent: '#4dff8a', accent2: '#e2b322', accent3: '#2a3140', tagline: 'Six guesses. Five letters.', genre: 'WORD', year: 1987 }, 18);
   },
 
   fourup(g) {
@@ -549,7 +550,7 @@ const P: Record<string, Painter> = {
     // falling disc
     glow(g, '#ffcf4a', 30, () => { g.fillStyle = '#ffcf4a'; g.beginPath(); g.arc(360, 90, 26, 0, Math.PI * 2); g.fill(); });
     title(g, 'FOUR UP', 300, T1, { size: 76, top: '#ffffff', mid: '#fff0b0', bot: '#e0a000', glowColor: '#ffcf4a', outline: '#050a20', depthColor: '#0a0f2a' });
-    frame(g, PW, PH, { accent: '#ffcf4a', accent2: '#ff4757', accent3: '#2350d8', tagline: 'Four in a row. Beat the bot.', players: '1P VS CPU', genre: 'STRATEGY', year: 1982, isNew: true }, 19);
+    frame(g, PW, PH, { accent: '#ffcf4a', accent2: '#ff4757', accent3: '#2350d8', tagline: 'Four in a row. Beat the bot.', players: '1P VS CPU', genre: 'STRATEGY', year: 1982 }, 19);
   },
 
   stackpanic(g) {
@@ -786,4 +787,6 @@ export function paintPoster(id: string, g: G) {
   g.save();
   p(g);
   g.restore();
+  // the NEW sticker follows the catalog, so it retires itself automatically
+  if (GAME_BY_ID[id]?.isNew) burst(g, PW - 64, 92, 40, '#ffcf4a', 'NEW!');
 }

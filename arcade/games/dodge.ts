@@ -1,5 +1,5 @@
 import type { GameFactory } from '../core/types';
-import { C, Particles, clamp, text } from '../core/draw';
+import { C, Particles, Rings, clamp, text, vignetteSoft } from '../core/draw';
 
 const MAX = 1500;
 const COLS = ['#ff4fa3', '#ffd23f', '#5ef2ff', '#a78bfa', '#4dff8a'];
@@ -13,7 +13,8 @@ const dodge: GameFactory = (api) => {
   const p = { x: w / 2, y: h - 80, inv: 1.5 };
   let lives = 3, t = 0, patT = 0, pat = 0, emitAng = 0, graze = 0, dead = false, deadT = 0, flash = 0;
   const em = { x: w / 2, y: 110 };
-  const fx = new Particles(300);
+  const fx = new Particles(500);
+  const rings = new Rings();
 
   const fire = (x: number, y: number, a: number, sp: number, r = 5, c = 0) => {
     if (n >= MAX) return;
@@ -50,10 +51,11 @@ const dodge: GameFactory = (api) => {
 
   return {
     update(dt) {
-      fx.update(dt);
+      fx.update(dt); rings.update(dt);
       flash = Math.max(0, flash - dt);
-      if (dead) { deadT += dt; if (deadT > 1.4) api.gameOver({ message: `${t.toFixed(1)}s · ${graze} grazes` }); }
+      if (dead) { deadT += dt; if (deadT > 1.4) api.gameOver({ message: `${t.toFixed(1)}s · ${graze} grazes`, stats: { seconds: Math.floor(t), grazes: graze } }); }
       else {
+        api.intensity(0.5 + Math.min(0.5, n / 400 + t / 120));
         t += dt; patT += dt;
         if (patT > 7) { patT = 0; pat = (pat + 1 + api.rndInt(0, patterns.length - 2)) % patterns.length; }
         patterns[pat](dt);
@@ -78,13 +80,14 @@ const dodge: GameFactory = (api) => {
         const dx = bx[i] - p.x, dy = by[i] - p.y, d2 = dx * dx + dy * dy;
         const hit = br[i] + 3;
         if (d2 < hit * hit && p.inv <= 0) {
-          lives--; sfx.boom(); api.shake(12); flash = 0.3;
+          lives--; sfx.bigBoom(); api.shake(14); flash = 0.3; api.hitstop(0.1); rings.add(p.x, p.y, '#ffffff', 220, 0.6, 6);
           fx.burst(p.x, p.y, 40, C.white, 220, 0.9, 2);
           clearAll(); p.inv = 2;
           if (lives <= 0) { dead = true; sfx.lose(); }
           break;
         } else if (!bg[i] && d2 < (br[i] + 16) ** 2 && p.inv <= 0) {
-          bg[i] = 1; graze++; sfx.tick();
+          bg[i] = 1; graze++; sfx.graze();
+          if (graze % 25 === 0) { rings.add(p.x, p.y, C.yellow, 60, 0.35, 3); sfx.coin(); }
           fx.burst(p.x + dx * 0.5, p.y + dy * 0.5, 2, '#ffffff', 80, 0.25);
         }
       }
@@ -114,7 +117,8 @@ const dodge: GameFactory = (api) => {
         if (input.down('b')) { g.strokeStyle = C.pink; g.lineWidth = 1; g.beginPath(); g.arc(p.x, p.y, 16, 0, 6.283); g.stroke(); }
         g.fillStyle = C.pink; g.beginPath(); g.arc(p.x, p.y, 3, 0, 6.283); g.fill();
       }
-      fx.render(g);
+      fx.render(g); rings.render(g);
+      vignetteSoft(g, w, h, 0.45);
       if (flash > 0) { g.fillStyle = `rgba(255,255,255,${flash})`; g.fillRect(0, 0, w, h); }
       for (let i = 0; i < lives; i++) { g.fillStyle = C.pink; g.fillRect(14 + i * 16, h - 22, 10, 10); }
       text(g, `GRAZE ${graze}`, w - 14, h - 22, { size: 9, color: C.dim, align: 'right' });

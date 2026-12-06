@@ -1,15 +1,20 @@
 import type { Metadata, Viewport } from 'next';
-import { Geist, Geist_Mono, Press_Start_2P } from 'next/font/google';
+import { Geist, Geist_Mono, Press_Start_2P, Unbounded } from 'next/font/google';
+import { GAMES } from '@/arcade/catalog';
 import './globals.css';
 
-// Geist for the interface, Press Start 2P only where an arcade cabinet would use it.
+// Unbounded for display, Geist for the interface, Press Start 2P only where an
+// arcade cabinet would use it (scores, marquees), Geist Mono for keycaps.
+const display = Unbounded({ subsets: ['latin'], variable: '--font-display', display: 'swap' });
 const pixel = Press_Start_2P({ weight: '400', subsets: ['latin'], variable: '--font-pixel', display: 'swap' });
 const code = Geist_Mono({ subsets: ['latin'], variable: '--font-code', display: 'swap' });
 const ui = Geist({ subsets: ['latin'], variable: '--font-ui', display: 'swap' });
 
+const N = GAMES.length;
+
 export const metadata: Metadata = {
-  title: 'Arcadia — 29 arcade games in your browser tab',
-  description: 'A free, instant browser arcade. 29 games, no installs, no sign-up, no sound until you want it — and a boss key for when you need it.',
+  title: `Arcadia — ${N} arcade games in your browser tab`,
+  description: `A free, instant browser arcade. ${N} games, no installs, no sign-up, no sound until you want it — and a boss key for when you need it.`,
   applicationName: 'Arcadia',
   manifest: '/manifest.webmanifest',
   icons: {
@@ -19,20 +24,21 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: 'Arcadia — the browser arcade',
-    description: '29 instant arcade games. Daily challenge, high-score tables, a boss key.',
+    description: `${N} instant arcade games. Daily challenge, achievements, high-score tables, a boss key.`,
     type: 'website',
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0b0b0d',
+  themeColor: '#07070b',
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${pixel.variable} ${code.variable} ${ui.variable}`}>
+    <html lang="en" className={`${display.variable} ${pixel.variable} ${code.variable} ${ui.variable}`}>
       <body>{children}</body>
     </html>
   );

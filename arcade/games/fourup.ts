@@ -1,5 +1,5 @@
 import type { GameFactory } from '../core/types';
-import { C, Particles, text } from '../core/draw';
+import { C, Particles, Rings, text, vignetteSoft } from '../core/draw';
 
 const COLS = 7, ROWS = 6, CS = 70, OX = 35, OY = 110;
 type Cell = 0 | 1 | 2; // 1 = player, 2 = bot
@@ -9,7 +9,8 @@ const fourup: GameFactory = (api) => {
   let board: Cell[] = new Array(COLS * ROWS).fill(0);
   let col = 3, turn: 1 | 2 = 1, wins = 0, drop: { c: number; r: number; who: Cell; y: number; vy: number } | null = null;
   let result: 0 | 1 | 2 | 3 = 0, resultT = 0, line: number[] = [], thinkT = 0, over = false;
-  const fx = new Particles(300, 500);
+  const fx = new Particles(400, 500);
+  const rings = new Rings();
 
   const at = (b: Cell[], c: number, r: number) => b[r * COLS + c];
   const openRow = (b: Cell[], c: number) => { for (let r = ROWS - 1; r >= 0; r--) if (!at(b, c, r)) return r; return -1; };
@@ -83,18 +84,19 @@ const fourup: GameFactory = (api) => {
 
   return {
     update(dt) {
-      fx.update(dt);
+      fx.update(dt); rings.update(dt);
+      api.intensity(0.35 + Math.min(0.5, wins * 0.08 + board.filter(Boolean).length / 84));
       if (drop) {
         drop.vy += 2600 * dt; drop.y += drop.vy * dt;
         const ty = OY + drop.r * CS;
         if (drop.y >= ty) {
-          if (drop.vy > 500) { drop.y = ty; drop.vy *= -0.28; sfx.bounce(); } else {
+          if (drop.vy > 500) { drop.y = ty; drop.vy *= -0.28; sfx.thud(); api.shake(2); } else {
             board[drop.r * COLS + drop.c] = drop.who; drop = null;
             const wv = winner(board);
             if (wv) {
               line = wv.cells; result = wv.who; resultT = 0;
-              if (wv.who === 1) { wins++; api.setScore(wins); sfx.win(); line.forEach(i => fx.burst(OX + (i % COLS) * CS + CS / 2, OY + Math.floor(i / COLS) * CS + CS / 2, 14, C.yellow, 200, 0.8)); }
-              else { sfx.lose(); api.shake(8); }
+              if (wv.who === 1) { wins++; api.setScore(wins); sfx.win(); api.slowmo(0.5, 0.5); line.forEach(i => { const x = OX + (i % COLS) * CS + CS / 2, y = OY + Math.floor(i / COLS) * CS + CS / 2; fx.burst(x, y, 14, C.yellow, 200, 0.8); rings.add(x, y, C.yellow, 50, 0.5, 3); }); }
+              else { sfx.lose(); api.shake(10); api.flash('#ff4757', 0.2); line.forEach(i => rings.add(OX + (i % COLS) * CS + CS / 2, OY + Math.floor(i / COLS) * CS + CS / 2, C.red, 46, 0.5, 3)); }
             } else if (board.every(Boolean)) { result = 3; resultT = 0; }
             else { turn = turn === 1 ? 2 : 1; thinkT = 0.45; }
           }
@@ -103,7 +105,7 @@ const fourup: GameFactory = (api) => {
       }
       if (result) {
         resultT += dt;
-        if (resultT > 1.8) { if (result === 2) { if (!over) { over = true; api.gameOver({ message: wins ? `${wins} win streak` : 'The bot wins' }); } } else newRound(); }
+        if (resultT > 1.8) { if (result === 2) { if (!over) { over = true; api.gameOver({ message: wins ? `${wins} win streak` : 'The bot wins', stats: { wins } }); } } else newRound(); }
         return;
       }
       if (turn === 2) { thinkT -= dt; if (thinkT <= 0) play(botMove(), 2); return; }
@@ -147,7 +149,8 @@ const fourup: GameFactory = (api) => {
       g.fill('evenodd');
       g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(OX - 10, OY - 10, COLS * CS + 20, 4);
       g.fillStyle = '#16348f'; g.fillRect(OX - 18, OY + ROWS * CS + 10, COLS * CS + 36, 12);
-      fx.render(g);
+      fx.render(g); rings.render(g);
+      vignetteSoft(g, w, h, 0.35);
     },
   };
 };

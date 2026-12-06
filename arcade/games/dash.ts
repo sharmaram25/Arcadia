@@ -1,5 +1,5 @@
 import type { GameFactory } from '../core/types';
-import { C, Particles, text } from '../core/draw';
+import { C, Particles, Popups, Rings, text, vignetteSoft } from '../core/draw';
 
 interface Ob { x: number; y: number; w: number; h: number; kind: 'block' | 'drone'; phase: number }
 
@@ -17,7 +17,9 @@ const dash: GameFactory = (api) => {
   const p = { x: 110, y: GROUND, vy: 0, duck: false, grounded: true, coyote: 0, buffer: 0 };
   let obs: Ob[] = [];
   let speed = 340, dist = 0, spawnIn = 1.1, t = 0, dead = false, deadT = 0, frame = 0;
-  const fx = new Particles(300, 900);
+  const fx = new Particles(400, 900);
+  const rings = new Rings();
+  const pops = new Popups();
 
   const spawn = () => {
     const r = api.rnd();
@@ -39,12 +41,14 @@ const dash: GameFactory = (api) => {
   return {
     update(dt) {
       t += dt;
-      fx.update(dt);
+      fx.update(dt); rings.update(dt); pops.update(dt);
       if (dead) {
         deadT += dt;
-        if (deadT > 1) api.gameOver({ message: `${Math.floor(dist / 10)} m` });
+        if (deadT > 1) api.gameOver({ message: `${Math.floor(dist / 10)} m`, stats: { metres: Math.floor(dist / 10) } });
         return;
       }
+      api.intensity(0.4 + Math.min(0.6, (speed - 340) / 600));
+      if (p.grounded && Math.random() < speed / 1400) fx.one(p.x - 10, GROUND - 2, -speed * 0.3, -20 - Math.random() * 40, '#ffb47a', 0.3, 2);
       speed = Math.min(820, 340 + dist * 0.035);
       dist += speed * dt;
       api.setScore(dist / 10);
@@ -73,12 +77,16 @@ const dash: GameFactory = (api) => {
         o.phase += dt * 8;
         const oy = o.kind === 'drone' ? o.y + Math.sin(o.phase) * 2 : o.y;
         if (b.x < o.x + o.w - 4 && b.x + b.w > o.x + 4 && b.y < oy + o.h - 2 && b.y + b.h > oy + 2) {
-          dead = true; sfx.hit(); api.shake(12);
+          dead = true; sfx.hit(); api.shake(14); api.hitstop(0.1); api.flash('#ff4757', 0.25);
           fx.burst(p.x, p.y - 24, 40, C.orange, 260, 0.9, 3);
+          fx.sparks(p.x, p.y - 24, 18, '#ffffff', 340, 0.4);
+          rings.add(p.x, p.y - 24, C.orange, 70, 0.4, 4);
         }
       }
       obs = obs.filter(o => o.x > -80);
-      if (Math.floor(dist / 1000) !== Math.floor((dist - speed * dt) / 1000)) sfx.coin();
+      if (Math.floor(dist / 1000) !== Math.floor((dist - speed * dt) / 1000)) {
+        sfx.coin(); pops.add(w / 2, 80, `${Math.floor(dist / 10)} M`, C.yellow, 14); rings.add(p.x, p.y - 24, C.yellow, 60, 0.4, 3);
+      }
     },
 
     render(g) {
@@ -123,8 +131,9 @@ const dash: GameFactory = (api) => {
         const x0 = p.x - 4 * s, y0 = p.y - 8 * s;
         map.forEach((row, j) => { for (let i = 0; i < 8; i++) { const c = PAL[row[i]]; if (c) { g.fillStyle = c; g.fillRect(x0 + i * s, y0 + j * s, s, s); } } });
       }
-      fx.render(g);
-      text(g, `${Math.floor(dist / 10)} M`, w - 16, 16, { size: 12, align: 'right', color: C.white });
+      fx.render(g); rings.render(g); pops.render(g);
+      vignetteSoft(g, w, h, 0.3);
+      text(g, `${Math.floor(dist / 10)} M`, w - 16, 16, { size: 12, align: 'right', color: C.white, shadow: true });
       text(g, `${Math.round(speed / 3.4)} KM/H`, w - 16, 34, { size: 8, align: 'right', color: C.dim });
       if (t < 2.5) text(g, 'SPACE JUMP · DOWN DUCK', w / 2, 60, { size: 10, align: 'center', color: C.white, alpha: Math.min(1, 2.5 - t) });
     },
