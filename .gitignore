@@ -15,5 +15,6 @@ dist/
 metadata.json
 build_output_export.txt
 
-# soak-test build output
+# test build output
 scripts/soak/build/
+scripts/unit/build/

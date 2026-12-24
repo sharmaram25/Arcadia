@@ -1,15 +1,17 @@
 'use client';
 
 import './ui.css';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Home, LayoutGrid, Flame, Trophy, Info, Search, Volume2, VolumeX, Settings2, Gamepad2, Check } from 'lucide-react';
 import { GAMES, GAME_BY_ID } from '@/arcade/catalog';
 import { isMuted, onMuteChange, setMuted } from '@/arcade/core/audio';
 import { onPadChange, pollPad } from '@/arcade/core/gamepad';
-import { bumpMeta, dayKey, levelOf, useArcadeStore, xpOf } from '@/arcade/store';
+import { bumpMeta, levelOf, useArcadeStore, useSaving, xpOf } from '@/arcade/store';
+import { playedOn } from '@/arcade/daily';
 import { ACH_BY_ID, evaluate } from '@/arcade/achievements';
+import { useMounted, useToday } from './hooks';
 import BossScreen from './BossScreen';
 import CommandPalette from './CommandPalette';
 import SettingsPanel from './SettingsPanel';
@@ -32,18 +34,18 @@ type Toast = { k: number; kind: 'msg'; text: string } | { k: number; kind: 'ach'
 export default function Shell({ children }: { children: React.ReactNode }) {
   const store = useArcadeStore();
   const path = usePathname();
-  const [mounted, setMounted] = useState(false);
-  const [muted, setMutedState] = useState(true);
+  const mounted = useMounted();
+  const today = useToday();
+  const saving = useSaving();
+  const muted = useSyncExternalStore(onMuteChange, isMuted, () => true);
   const [boss, setBoss] = useState(false);
   const [palette, setPalette] = useState(false);
   const [settings, setSettings] = useState(false);
-  const [pad, setPad] = useState(false);
+  const pad = useSyncExternalStore(onPadChange, () => pollPad().connected, () => false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const kRef = useRef(0);
 
-  useEffect(() => { setMounted(true); setMutedState(isMuted()); return onMuteChange(setMutedState); }, []);
-  useEffect(() => onPadChange(c => { setPad(c); if (c) toast('Controller connected — you can play with it'); }), []);
-  useEffect(() => { setPad(pollPad().connected); }, []);
+  useEffect(() => onPadChange(c => toast(c ? 'Controller connected. Press A to start a cabinet.' : 'Controller disconnected')), []);
 
   // Retroactively award anything an existing save already earned.
   useEffect(() => { evaluate(); }, []);
@@ -61,7 +63,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     return () => { window.removeEventListener('arcadia:toast', onMsg); window.removeEventListener('arcadia:achievement', onAch); };
   }, [push]);
 
+  // Say it once, and only when it is true: a finished run is about to be forgotten.
+  useEffect(() => { if (!saving) push({ kind: 'msg', text: 'This browser is blocking storage, so progress will not be saved' }); }, [saving, push]);
+
   const enterBoss = useCallback(() => {
+    // A fullscreen cabinet sits above everything, spreadsheet included.
+    if (document.fullscreenElement) void document.exitFullscreen();
     window.dispatchEvent(new Event('arcadia:pause'));
     setPalette(false); setSettings(false);
     setBoss(true);
@@ -88,16 +95,17 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // Pause any running cabinet while an overlay is open.
   useEffect(() => { if (palette || settings) window.dispatchEvent(new Event('arcadia:pause')); }, [palette, settings]);
 
-  const dailyDone = store.daily.last === dayKey();
+  const dailyDone = !!today && playedOn(store, today.key);
   const active = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
   const lv = levelOf(mounted ? xpOf(store) : 0);
   const favs = store.favs.map(id => GAME_BY_ID[id]).filter(Boolean).slice(0, 6);
   const recent = store.recent.map(id => GAME_BY_ID[id]).filter(Boolean).filter(g => !store.favs.includes(g.id)).slice(0, 4);
 
-  if (boss) return <BossScreen onExit={() => setBoss(false)} />;
-
   return (
-    <div className={`ar${path.startsWith('/play') ? ' playing' : ''}`}>
+    <>
+    {boss && <BossScreen onExit={() => setBoss(false)} />}
+    {/* Hidden, not unmounted: the paused run has to survive the boss walking past. */}
+    <div className={`ar${path.startsWith('/play') ? ' playing' : ''}${boss ? ' boss-on' : ''}`} inert={boss}>
       <a href="#main" className="skip">Skip to content</a>
 
       {/* ── Sidebar (desktop) ── */}
@@ -111,7 +119,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <Link key={href} href={href} className={`nav-i${active(href) ? ' on' : ''}`} aria-current={active(href) ? 'page' : undefined}>
               <I size={18} strokeWidth={1.8} />
               {label}
-              {href === '/play/daily' && mounted && (dailyDone ? <Check size={15} className="done" aria-label="played today" /> : <span className="live">NEW</span>)}
+              {href === '/play/daily' && today && (dailyDone ? <Check size={15} className="done" aria-label="played today" /> : <span className="live">NEW</span>)}
               {href === '/games' && <span className="nav-k"><Kc>{GAMES.length}</Kc></span>}
             </Link>
           ))}
@@ -161,7 +169,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </button>
           <div className="top-tools">
             {pad && <span className="pad-ind" title="Controller connected"><Gamepad2 size={14} />Pad</span>}
-            <button className="ibtn" aria-pressed={!muted} onClick={() => setMuted(!muted)} title={muted ? 'Sound off (M)' : 'Sound on (M)'} aria-label="Toggle sound">
+            <button className="ibtn" aria-pressed={!muted} onClick={() => setMuted(!muted)} title={muted ? 'Sound off (M)' : 'Sound on (M)'} aria-label="Sound">
               {muted ? <VolumeX size={18} strokeWidth={1.8} /> : <Volume2 size={18} strokeWidth={1.8} />}
             </button>
             <div className="pop-wrap">
@@ -170,7 +178,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               </button>
               {settings && <SettingsPanel onClose={() => setSettings(false)} />}
             </div>
-            <button className="boss-btn" onClick={enterBoss} title="Boss key: instantly hide the arcade behind a spreadsheet">
+            <button className="boss-btn" onClick={enterBoss} title="Boss key: instantly hide the arcade behind a spreadsheet" aria-label="Boss key: hide the arcade">
               <span className="lbl">Boss key</span><Kc>`</Kc>
             </button>
           </div>
@@ -213,12 +221,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </footer>
       </div>
 
-      {/* ── Mobile tab bar (hidden while playing: the touch pad needs the room) ── */}
+      {/* ── Tab bar for narrow windows, where the sidebar doesn't fit ── */}
       {!path.startsWith('/play') && <nav className="tabbar" aria-label="Primary">
         {NAV.slice(0, 4).map(({ href, label, icon: I }) => (
           <Link key={href} href={href} className={active(href) ? 'on' : ''} aria-current={active(href) ? 'page' : undefined}>
             <I size={20} strokeWidth={1.8} />{label}
-            {href === '/play/daily' && mounted && !dailyDone && <span className="dot" />}
+            {href === '/play/daily' && today && !dailyDone && <span className="dot" />}
           </Link>
         ))}
       </nav>}
@@ -236,5 +244,6 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           ))}
       </div>
     </div>
+    </>
   );
 }

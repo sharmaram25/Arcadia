@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { LayoutGrid, List, Search, ArrowUpDown, Shuffle, Ghost, Play } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -14,18 +14,41 @@ type Filter = 'all' | 'quick' | 'favs' | 'recent' | 'new' | 'unplayed' | Tag;
 type Sort = 'featured' | 'az' | 'played' | 'quick' | 'best';
 
 const TAGS: Tag[] = ['classic', 'action', 'puzzle', 'brain', 'one-button', 'mouse', 'versus', 'typing', 'cards', 'chill'];
+const FILTERS: Filter[] = ['all', 'quick', 'favs', 'recent', 'new', 'unplayed', ...TAGS];
+const SORTS: Sort[] = ['featured', 'az', 'played', 'quick', 'best'];
 const VIEW_KEY = 'arcadia.view';
+
+// Filter and sort live in the URL, so Back from a cabinet returns to the same
+// shelf and "See all" links can point at one. View is a device preference.
+const subs = new Set<() => void>();
+const subscribe = (cb: () => void) => {
+  subs.add(cb);
+  window.addEventListener('popstate', cb);
+  return () => { subs.delete(cb); window.removeEventListener('popstate', cb); };
+};
+function setParam(k: 'f' | 's', v: string, fallback: string) {
+  const u = new URL(location.href);
+  if (v === fallback) u.searchParams.delete(k); else u.searchParams.set(k, v);
+  window.history.replaceState(window.history.state, '', u);
+  subs.forEach(f => f());
+}
+let viewNow: 'grid' | 'list' | null = null;
+function readView() {
+  if (!viewNow) { try { viewNow = localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid'; } catch { viewNow = 'grid'; } }
+  return viewNow;
+}
+const oneOf = <T extends string>(v: string | null, all: T[], fallback: T) => all.find(x => x === v) ?? fallback;
 
 export default function GamesView() {
   const store = useArcadeStore();
   const router = useRouter();
-  const [filter, setFilter] = useState<Filter>('all');
-  const [sort, setSort] = useState<Sort>('featured');
+  const params = new URLSearchParams(useSyncExternalStore(subscribe, () => location.search, () => ''));
+  const filter = oneOf(params.get('f'), FILTERS, 'all'), sort = oneOf(params.get('s'), SORTS, 'featured');
+  const setFilter = (f: Filter) => setParam('f', f, 'all'), setSort = (s: Sort) => setParam('s', s, 'featured');
   const [q, setQ] = useState('');
-  const [view, setView] = useState<'grid' | 'list'>('grid');
+  const view = useSyncExternalStore(subscribe, readView, () => 'grid');
 
-  useEffect(() => { try { if (localStorage.getItem(VIEW_KEY) === 'list') setView('list'); } catch { /* ignore */ } }, []);
-  const changeView = (v: 'grid' | 'list') => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* ignore */ } };
+  const changeView = (v: 'grid' | 'list') => { viewNow = v; try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage blocked: lasts until reload */ } subs.forEach(f => f()); };
 
   const match = (g: GameMeta, f: Filter) => {
     if (f === 'all') return true;
@@ -60,12 +83,12 @@ export default function GamesView() {
         <div>
           <span className="eyebrow">The library</span>
           <h1>Every cabinet <span>· {GAMES.length}</span></h1>
-          <p>Vector shooters, maze chases, falling blocks, paddle duels, word games and a few office classics. Every one starts instantly — and plays with keyboard, mouse, touch or controller.</p>
+          <p>Vector shooters, maze chases, falling blocks, paddle duels, word games and a few office classics. Every one starts instantly — and plays with keyboard, mouse or controller.</p>
         </div>
         <button className="btn ghost" onClick={random}><Shuffle size={16} />Surprise me</button>
       </header>
 
-      <div className="toolbar" role="toolbar" aria-label="Filter games">
+      <div className="toolbar" role="search" aria-label="Filter games">
         <div className="tool-row">
           <label className="field grow">
             <Search size={16} />
@@ -99,8 +122,9 @@ export default function GamesView() {
         </div>
       </div>
 
+      <p className="sr" role="status">{list.length} {list.length === 1 ? 'cabinet' : 'cabinets'}</p>
       {list.length === 0 ? (
-        <div className="empty-state"><Ghost size={36} /><b>Nothing here yet.</b><span>{filter === 'favs' ? 'Tap the star on any game to pin it.' : 'Try another filter or search.'}</span></div>
+        <div className="empty-state"><Ghost size={36} /><b>{q.trim() ? `No cabinet matches “${q.trim()}”.` : 'Nothing here yet.'}</b><span>{filter === 'favs' ? 'Star any game to pin it here.' : filter === 'unplayed' && !q.trim() ? 'You have tried every cabinet in the arcade.' : 'Try fewer letters or another filter.'}</span><button className="btn sm" onClick={() => { setQ(''); setFilter('all'); }}>Show all {GAMES.length} games</button></div>
       ) : view === 'grid' ? (
         <div className="poster-grid">{list.map(g => <GameCard key={g.id} g={g} />)}</div>
       ) : (

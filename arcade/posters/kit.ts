@@ -14,6 +14,8 @@ export function pixelFamily() {
   if (!pixelFont) pixelFont = getComputedStyle(document.documentElement).getPropertyValue('--font-pixel').trim() || 'monospace';
   return pixelFont;
 }
+/** Workers have no document to read the font from, so the page tells them. */
+export function setPixelFamily(css: string) { pixelFont = css || 'monospace'; }
 
 export function sky(g: G, w: number, h: number, stops: [number, string][]) {
   const gr = g.createLinearGradient(0, 0, 0, h);

@@ -1,5 +1,5 @@
-// Unified input: keyboard, gamepad, on-screen touch pad and pointer all feed the
-// same virtual buttons, so every game gets touch + controller support for free.
+// Unified input: keyboard, gamepad and pointer all feed the same virtual
+// buttons, so every game gets controller support for free.
 // "pressed" is edge-triggered and survives until the next fixed update step,
 // so taps are never lost on high-refresh displays or slow frames.
 
@@ -22,12 +22,10 @@ export interface Pointer {
   active: boolean; // pointer has been used at least once
 }
 
-export type Source = 'touch' | 'pad';
-
 export class Input {
   textMode = false;
   private codes = new Set<string>();
-  private sources: Record<Source, Set<Btn>> = { touch: new Set(), pad: new Set() };
+  private pad = new Set<Btn>();
   private count: Record<Btn, number> = { left: 0, right: 0, up: 0, down: 0, a: 0, b: 0 };
   private pressedSet = new Set<Btn>();
   private releasedSet = new Set<Btn>();
@@ -97,14 +95,14 @@ export class Input {
     if (b && (!this.textMode || TEXT_SAFE.has(code))) this.dec(b);
   }
 
-  /** A non-keyboard source (touch pad, gamepad) asserting a button. */
-  sourceSet(src: Source, b: Btn, on: boolean) {
-    const s = this.sources[src];
-    if (on && !s.has(b)) { s.add(b); this.inc(b); this.lastDevice = src; }
-    else if (!on && s.delete(b)) this.dec(b);
+  /** True while the game has seen this physical key go down and not yet up. */
+  isHeld(code: string) { return this.codes.has(code); }
+
+  /** The gamepad asserting (or releasing) a button. */
+  padSet(b: Btn, on: boolean) {
+    if (on && !this.pad.has(b)) { this.pad.add(b); this.inc(b); this.lastDevice = 'pad'; }
+    else if (!on && this.pad.delete(b)) this.dec(b);
   }
-  virtualDown(b: Btn) { this.sourceSet('touch', b, true); }
-  virtualUp(b: Btn) { this.sourceSet('touch', b, false); }
 
   pointerMove(x: number, y: number) { this.pointer.x = x; this.pointer.y = y; this.pointer.active = true; }
   pointerDown(x: number, y: number, right: boolean, touch = false) {
@@ -130,8 +128,7 @@ export class Input {
   /** Drop everything held (on pause / blur) so keys never get "stuck". */
   reset() {
     this.codes.clear();
-    this.sources.touch.clear();
-    this.sources.pad.clear();
+    this.pad.clear();
     for (const k of BTNS) { this.count[k] = 0; this.held[k] = 0; }
     this.pointer.down = false;
     this.endStep(0);

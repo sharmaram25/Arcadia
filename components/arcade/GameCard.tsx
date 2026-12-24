@@ -37,7 +37,6 @@ export default function GameCard({ g, size = 'md' }: { g: GameMeta; size?: 'md' 
     <article ref={ref} className={`gcard ${size}`} style={{ ['--c' as string]: g.color }}>
       <Link href={`/play/${g.id}`} className="gcard-art" aria-label={`Play ${g.title}`} onPointerMove={onMove} onPointerLeave={onLeave}>
         <Poster id={g.id} title={g.title} />
-        <span className="gcard-badges">{g.isNew && <span className="chip new">NEW</span>}</span>
         <span className="gcard-over" aria-hidden="true">
           <span className="play"><Play size={13} fill="currentColor" />Play</span>
           <span className="mins"><Clock size={12} />{g.mins} min</span>

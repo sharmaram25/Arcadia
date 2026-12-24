@@ -44,8 +44,9 @@ No Unity, no Phaser, no Pixi, no Howler. No image sprites and no audio files. Ju
 | **Runtime** | ~1,300 lines of engine code, including a fixed 60 Hz simulation, input, a feel/juice layer, bloom, audio and a music sequencer |
 | **Games** | ~6,100 lines. Each one is a single file exporting a `GameFactory` and lazy-loaded as its own chunk |
 | **Assets** | 0 sprite sheets, 0 audio files. Posters, sprites, SFX and music are all generated at runtime |
-| **First load** | ~122 kB JS for the home page. Game code only downloads when you press play |
-| **Input** | Keyboard, mouse, touch (auto on-screen pad) and gamepad, all through one virtual controller |
+| **First load** | ~127 kB JS for the home page. Game code only downloads when you press play |
+| **Input** | Keyboard, mouse and gamepad, all through one virtual controller |
+| **Devices** | Desktop only, on purpose. Phones and tablets are sent back to their desk |
 | **Persistence** | Local-first. Scores, medals, streaks and achievements live in `localStorage`, synced across tabs |
 | **Hosting** | `next build` → static files. Deploys to any CDN, no server |
 
@@ -78,13 +79,6 @@ No Unity, no Phaser, no Pixi, no Howler. No image sprites and no audio files. Ju
     <td><img src="docs/screenshots/play-swarm.png" alt="Neon Swarm" /></td>
   </tr>
 </table>
-
-<p align="center">
-  <img src="docs/screenshots/mobile-home.png" alt="Mobile home" width="23%" />
-  &nbsp;
-  <img src="docs/screenshots/mobile-play.png" alt="Mobile play with on-screen controller" width="23%" />
-  <br/><sub>On phones the sidebar becomes a tab bar, and every game gets an on-screen controller generated from its declared layout.</sub>
-</p>
 
 ---
 
@@ -152,7 +146,7 @@ flowchart LR
   subgraph Runtime["arcade/core: framework-free runtime"]
     Stage -- "lazy import()" --> Factory[GameFactory]
     Stage --> Runner
-    Runner --> Input[Input: keys · pointer · touch · gamepad]
+    Runner --> Input[Input: keys · pointer · gamepad]
     Runner --> Feel[Feel layer: shake · hit-stop · slow-mo · flash]
     Runner --> Bloom[Bloom post-process]
     Factory -- "GameAPI" --> Game[(Game: update / render)]
@@ -197,7 +191,7 @@ The canvas renders at true device resolution, capped at **4.5 megapixels of fill
 
 ### 2. One virtual controller for every device
 
-[`Input`](arcade/core/input.ts) folds the keyboard, an on-screen touch pad, the Gamepad API and the pointer into six virtual buttons. Presses are **edge-triggered per simulation step**, not per frame, so a tap is never lost on a slow frame or a fast display. Per-source reference counting means holding a key and a D-pad button together never sticks. `input.repeat()` provides deterministic DAS/ARR auto-repeat, which is what makes Stack Panic feel tight.
+[`Input`](arcade/core/input.ts) folds the keyboard, the Gamepad API and the pointer into six virtual buttons. Presses are **edge-triggered per simulation step**, not per frame, so a tap is never lost on a slow frame or a fast display. Per-source reference counting means holding a key and a D-pad button together never sticks. `input.repeat()` provides deterministic DAS/ARR auto-repeat, which is what makes Stack Panic feel tight.
 
 ### 3. The feel layer ("juice")
 
@@ -232,15 +226,15 @@ Browsers without `ctx.filter` (Safari < 18) fall back to a double-downsample blu
 
 ### 6. Procedural posters
 
-All 29 cabinet posters are painted by code ([`arcade/posters`](arcade/posters)) when they scroll near the viewport. Painting runs in `requestIdleCallback` slots through a serial queue, so it never janks scrolling. Each poster is encoded once to a WebP data-URL and cached for the session. The "NEW!" sticker reads the catalog, so it retires itself.
+All 29 cabinet posters are painted by code ([`arcade/posters`](arcade/posters)) when they scroll near the viewport. Painting runs in a [Web Worker](arcade/posters/worker.ts) on an `OffscreenCanvas`, so it never competes with scrolling or a running game. Browsers without `OffscreenCanvas` paint on the page in idle slots instead. Each poster is encoded once to WebP and cached for the session. The "NEW!" sticker reads the catalog, so it retires itself.
 
 ### 7. Same seed, everyone, every day
 
-Randomness goes through `mulberry32`, seeded by an FNV-1a hash of the local date for the daily challenge. Every player gets the same cabinet, the same piece order and the same maze, which makes scores directly comparable and the share card meaningful.
+Randomness goes through `mulberry32`, seeded by an FNV-1a hash of the local date for the daily challenge. Every player gets the same cabinet, the same piece order and the same maze, which makes scores directly comparable and the share card meaningful. The day is the player's own calendar date, and a run counts for the day it was started, even if it ends after midnight.
 
 ### 8. Local-first progression
 
-[`store.ts`](arcade/store.ts) is a tiny external store exposed to React through `useSyncExternalStore`, with cross-tab sync via the `storage` event. [Achievements](arcade/achievements.ts) are **pure predicates over saved data plus the run that just ended**, so they are retroactive: old saves unlock what they already earned. XP blends runs, medals and achievement points, and the level curve is `level = ⌊√(xp / 80)⌋ + 1`.
+[`store.ts`](arcade/store.ts) is a tiny external store exposed to React through `useSyncExternalStore`, with cross-tab sync via the `storage` event. Saves are validated field by field on load, so one damaged value never costs the rest, and the arcade says so when the browser blocks storage. [Achievements](arcade/achievements.ts) are **pure predicates over saved data plus the run that just ended**, so they are retroactive: old saves unlock what they already earned. XP blends runs, medals and achievement points, and the level curve is `level = ⌊√(xp / 80)⌋ + 1`.
 
 ---
 
@@ -262,9 +256,11 @@ Randomness goes through `mulberry32`, seeded by an FNV-1a hash of the local date
 A console-style shell designed for the desk you're sitting at:
 
 - **Design system "Neon Noir"**: Unbounded for display, Geist for UI, Press Start 2P only where a cabinet would use it. Every page is lit by an ambient glow in the current cabinet's colour, over a faint film-grain layer.
-- **Sidebar and tab bar**: favourites, recently played, and a player card with live level and XP. On mobile it becomes a bottom tab bar that steps aside while you play.
+- **Sidebar**: favourites, recently played, and a player card with live level and XP. In a narrow window it becomes a bottom tab bar that steps aside while you play.
+- **Desktop only**: a device whose main pointer is a finger gets a declined employee badge instead of the arcade, plus a button to email the link to a work computer. Narrow windows and touchscreen laptops still get in.
 - **Spotlight carousel** with blurred-poster backdrops and progress pips, a daily-challenge card with a live reset countdown, and snap-scrolling genre shelves.
-- **Game-over card**: animated score count-up, NEW BEST flash, distance-to-next-medal bar, XP gained, achievements unlocked this run, and top-5 initials entry.
+- **The chase**: the marquee bulbs fill towards your next medal, or your best, as you score.
+- **Game-over card**: animated score count-up, NEW BEST flash, distance-to-next-medal bar, run recap, XP gained, achievements unlocked this run, top-5 initials entry, and one suggestion for what to play next.
 - **Office mode**: silent by default (<kbd>M</kbd>), auto-pause, and the **boss key** (<kbd>`</kbd>), which swaps the arcade for a spreadsheet and changes the tab title and favicon too.
 - **Accessibility**: a skip link, ARIA roles on the palette, tabs and switches, visible focus rings, and `prefers-reduced-motion` honoured throughout. A settings toggle also turns off shake and flashes.
 
@@ -274,6 +270,7 @@ A console-style shell designed for the desk you're sitting at:
 
 ```bash
 npm run typecheck   # strict TypeScript across the whole repo
+npm test            # unit tests: saves, daily and streak dates, goals, input, runner
 npm run soak        # headless soak test: every cabinet, randomised input
 npm run build       # static export (40 pages)
 ```
@@ -331,7 +328,7 @@ const game: GameFactory = (api) => {
 export default game;
 ```
 
-Add one entry to [`arcade/catalog.ts`](arcade/catalog.ts) (title, size, keys, medals, mood, 8×8 icon). Pause, restart, touch controls, gamepad, bloom, music, high scores, medals, achievements, sharing and the daily challenge all come for free.
+Add one entry to [`arcade/catalog.ts`](arcade/catalog.ts) (title, size, keys, medals, mood, 8×8 icon). Pause, restart, gamepad, bloom, music, high scores, medals, achievements, sharing and the daily challenge all come for free.
 
 ---
 
@@ -352,14 +349,17 @@ npm run dev        # http://localhost:3000
 arcade/
 ├── core/            runtime: runner, input, gamepad, audio, music, draw kit, types
 ├── games/           29 cabinets, one file each (lazy-loaded chunks)
-├── posters/         procedural poster painter + kit
+├── posters/         procedural poster painter, kit and worker
 ├── catalog.ts       single source of truth for every cabinet
 ├── achievements.ts  retroactive achievement predicates
 ├── store.ts         local-first persistence, XP and levels
+├── progress.ts      next medal, goals and what to play next
+├── controls.ts      control labels for keyboard and controller
 └── daily.ts         daily seed + streaks
 components/arcade/   React shell: Shell, Stage, pages, palette, settings, design system (ui.css)
 app/                 Next.js routes (all statically exported)
 scripts/soak/        headless soak test
+scripts/unit/        unit tests (node:test)
 ```
 
 ---

@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft, Star, PanelRightClose, PanelRightOpen, Shuffle, Flame } from 'lucide-react';
-import { GAMES, GAME_BY_ID, TAG_LABEL } from '@/arcade/catalog';
+import { GAMES, GAME_BY_ID, TAG_LABEL, type GameMeta } from '@/arcade/catalog';
 import { medalFor, toggleFav, useArcadeStore } from '@/arcade/store';
-import { streakOf, today } from '@/arcade/daily';
+import { streakOf, today, type Daily } from '@/arcade/daily';
+import { controlsFor } from '@/arcade/controls';
+import { useMounted, useToday } from './hooks';
 import Stage from './Stage';
 import Poster from './Poster';
 import Shelf from './Shelf';
@@ -59,20 +61,55 @@ export function HighScores({ id }: { id: string }) {
   );
 }
 
+// Theatre mode is a per-device preference, read after hydration.
+const wideSubs = new Set<() => void>();
+let wideNow: boolean | null = null; // remembered here so the toggle works even if storage is blocked
+function readWide() {
+  if (wideNow === null) { try { wideNow = localStorage.getItem(WIDE_KEY) === '1'; } catch { wideNow = false; } }
+  return wideNow;
+}
+function setWide(on: boolean) {
+  wideNow = on;
+  try { localStorage.setItem(WIDE_KEY, on ? '1' : '0'); } catch { /* storage blocked: lasts until reload */ }
+  wideSubs.forEach(f => f());
+}
+const onWide = (cb: () => void) => { wideSubs.add(cb); return () => { wideSubs.delete(cb); }; };
+
 export default function PlayView({ id }: { id: string }) {
+  const now = useToday();
+  if (id !== 'daily') return <Cabinet key={id} meta={GAME_BY_ID[id] ?? GAMES[0]} />;
+  if (!now) return <DailyLoading />;
+  return <DailyCabinet first={now} />;
+}
+
+/** The prerendered page can't know the player's date, so it waits for the browser to say. */
+function DailyLoading() {
+  return (
+    <div className="page">
+      <div className="play-top"><Link href="/games" className="back"><ChevronLeft size={16} />Library</Link><div className="play-title"><h1>Daily challenge</h1></div></div>
+      <div className="cab"><div className="screen-box" style={{ height: 480 }}><span className="loader">LOADING<i /></span></div></div>
+    </div>
+  );
+}
+
+/**
+ * Holds on to the challenge that was on screen when the page opened, so midnight
+ * can't swap the cabinet mid-run. Starting another run after that moves on.
+ */
+function DailyCabinet({ first }: { first: Daily }) {
+  const [day, setDay] = useState(first);
+  const onDayOver = useCallback(() => { setDay(today()); toast('A new day: here is today’s challenge'); }, []);
+  return <Cabinet key={day.key} meta={GAME_BY_ID[day.id]} daily={day} onDayOver={onDayOver} />;
+}
+
+const noop = () => {};
+
+function Cabinet({ meta, daily = null, onDayOver = noop }: { meta: GameMeta; daily?: Daily | null; onDayOver?: () => void }) {
   const router = useRouter();
   const store = useArcadeStore();
-  const [mounted, setMounted] = useState(false);
-  const [seed, setSeed] = useState(1);
+  const mounted = useMounted();
   const [tab, setTab] = useState<'scores' | 'how'>('scores');
-  const [wide, setWide] = useState(false);
-  const d = today();
-  const daily = id === 'daily';
-  const meta = GAME_BY_ID[daily ? d.id : id] ?? GAMES[0];
-
-  useEffect(() => { setMounted(true); setSeed(Math.floor(Math.random() * 2 ** 31)); }, [id]);
-  useEffect(() => { try { setWide(localStorage.getItem(WIDE_KEY) === '1'); } catch { /* ignore */ } }, []);
-  const toggleWide = () => { setWide(w => { try { localStorage.setItem(WIDE_KEY, w ? '0' : '1'); } catch { /* ignore */ } return !w; }); };
+  const wide = useSyncExternalStore(onWide, readWide, () => false);
 
   const related = useMemo(() => {
     const t = new Set(meta.tags);
@@ -81,12 +118,8 @@ export default function PlayView({ id }: { id: string }) {
       .sort((a, b) => b.s - a.s).slice(0, 10).map(x => x.g);
   }, [meta]);
 
-  const next = () => {
-    const i = GAMES.findIndex(g => g.id === meta.id);
-    router.push(`/play/${GAMES[(i + 1) % GAMES.length].id}`);
-  };
-
   const streak = streakOf(store);
+  const padRows = controlsFor(meta, 'pad');
   const fav = store.favs.includes(meta.id);
 
   return (
@@ -94,8 +127,8 @@ export default function PlayView({ id }: { id: string }) {
       <div className="play-top">
         <Link href="/games" className="back"><ChevronLeft size={16} />Library</Link>
         <div className="play-title">
-          <h1>{daily ? `Daily #${d.no} · ${meta.title}` : meta.title}</h1>
-          {daily && mounted && <span className="chip gold"><Flame size={12} />{streak} day streak</span>}
+          <h1>{daily ? `Daily #${daily.no} · ${meta.title}` : meta.title}</h1>
+          {daily && streak > 0 && <span className="chip gold"><Flame size={12} />{streak}-day streak</span>}
           {meta.tags.slice(0, 2).map(t => <span key={t} className="chip">{TAG_LABEL[t]}</span>)}
         </div>
         <div className="play-actions">
@@ -103,7 +136,7 @@ export default function PlayView({ id }: { id: string }) {
             <Star size={18} fill={fav ? '#ffcf4a' : 'none'} color={fav ? '#ffcf4a' : 'currentColor'} />
           </button>
           <button className="ibtn hide-sm" onClick={() => router.push(`/play/${GAMES[Math.floor(Math.random() * GAMES.length)].id}`)} title="Random cabinet" aria-label="Random cabinet"><Shuffle size={18} /></button>
-          <button className="ibtn hide-sm" onClick={toggleWide} title={wide ? 'Show side panel' : 'Theatre mode'} aria-label="Toggle theatre mode">
+          <button className="ibtn hide-sm" onClick={() => setWide(!wide)} title={wide ? 'Show side panel' : 'Theatre mode'} aria-label="Toggle theatre mode">
             {wide ? <PanelRightOpen size={18} /> : <PanelRightClose size={18} />}
           </button>
         </div>
@@ -111,13 +144,7 @@ export default function PlayView({ id }: { id: string }) {
 
       <section className={`theatre${wide ? ' wide' : ''}`}>
         <div>
-          {mounted && (
-            <Stage
-              key={`${meta.id}:${daily}:${daily ? d.seed : seed}`}
-              meta={meta} daily={daily} seed={daily ? d.seed : seed} dailyNo={d.no}
-              onNext={next} onToast={toast}
-            />
-          )}
+          {mounted && <Stage meta={meta} daily={daily} onDayOver={onDayOver} onToast={toast} />}
         </div>
         <aside className="panel">
           <div className="card">
@@ -129,9 +156,9 @@ export default function PlayView({ id }: { id: string }) {
                 {meta.tags.map(t => <span key={t} className="chip">{TAG_LABEL[t]}</span>)}
                 <span className="chip c">~{meta.mins} min</span>
               </div>
-              <div className="tabs" role="tablist">
-                <button role="tab" aria-selected={tab === 'scores'} onClick={() => setTab('scores')}>High scores</button>
-                <button role="tab" aria-selected={tab === 'how'} onClick={() => setTab('how')}>How to play</button>
+              <div className="tabs" role="group" aria-label="Cabinet details">
+                <button aria-pressed={tab === 'scores'} onClick={() => setTab('scores')}>High scores</button>
+                <button aria-pressed={tab === 'how'} onClick={() => setTab('how')}>How to play</button>
               </div>
               {tab === 'scores' ? <HighScores id={meta.id} /> : (
                 <>
@@ -140,7 +167,10 @@ export default function PlayView({ id }: { id: string }) {
                     {meta.keys.map(([k, a]) => <div key={k}><span>{a}</span><Kc>{k}</Kc></div>)}
                     <div><span>Pause</span><Kc>{meta.textInput ? 'Esc' : 'P'}</Kc></div>
                     <div><span>Fullscreen</span><Kc>F</Kc></div>
-                    <div><span>Controller</span><span style={{ color: 'var(--text-3)' }}>D-pad · A · B · Start</span></div>
+                    <h3>Controller</h3>
+                    {padRows.length
+                      ? <>{padRows.map(([k, a]) => <div key={k}><span>{a}</span><Kc>{k}</Kc></div>)}<div><span>Pause</span><Kc>Start</Kc></div></>
+                      : <p>Not supported here. This cabinet needs a mouse or keyboard.</p>}
                   </div>
                 </>
               )}

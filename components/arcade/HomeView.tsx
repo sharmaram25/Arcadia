@@ -6,7 +6,9 @@ import { Play, Star, Flame, Clock, Trophy, Briefcase, VolumeX, Pause, Coffee, Ch
 import { GAMES, GAME_BY_ID, TAG_LABEL } from '@/arcade/catalog';
 import { levelOf, medalFor, toggleFav, useArcadeStore, xpOf } from '@/arcade/store';
 import { ACHIEVEMENTS } from '@/arcade/achievements';
-import { streakOf, today } from '@/arcade/daily';
+import { playedOn, streakOf } from '@/arcade/daily';
+import { nextGoals } from '@/arcade/progress';
+import { useMounted, useReducedMotion, useToday } from './hooks';
 import Poster, { preloadPoster, usePosterUrl } from './Poster';
 import Shelf from './Shelf';
 import { Bar, Kc, PixelIcon, fmt } from './bits';
@@ -21,25 +23,29 @@ const OFFICE = [
   { k: '2m', t: 'Coffee-break sized', d: 'Most runs last a couple of minutes. Perfect between meetings.', icon: Coffee },
 ];
 
-function useCountdown() {
+/** Its own component so the tick re-renders eight characters, not sixty game cards. */
+function Countdown() {
   const [left, setLeft] = useState('');
   useEffect(() => {
     const tick = () => {
       const now = new Date(), mid = new Date(now); mid.setHours(24, 0, 0, 0);
       const s = Math.max(0, Math.floor((mid.getTime() - now.getTime()) / 1000));
-      setLeft(`${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`);
+      setLeft([s / 3600, (s % 3600) / 60, s % 60].map(n => String(Math.floor(n)).padStart(2, '0')).join(':'));
     };
     tick();
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
   }, []);
-  return left;
+  return <b className="tnum">{left || '--:--:--'}</b>;
 }
 
 function Spotlight() {
   const store = useArcadeStore();
   const [i, setI] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [held, setHeld] = useState(false);      // hover or focus: wait while they read
+  const [stopped, setStopped] = useState(false); // the pause button: stay put
+  const reduced = useReducedMotion();
+  const paused = held || stopped || reduced;
   const g = GAME_BY_ID[FEATURED[i]];
   const bg = usePosterUrl(g.id);
 
@@ -57,14 +63,14 @@ function Spotlight() {
   return (
     <section
       className={`spot${paused ? ' paused' : ''}`} style={{ ['--c' as string]: g.color }}
-      onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}
+      onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}
       aria-roledescription="carousel" aria-label="Featured cabinets"
     >
       <div className="spot-bg" style={bg ? { backgroundImage: `url(${bg})` } : undefined} />
       <div className="spot-copy" key={g.id}>
-        <span className="eyebrow">{g.isNew ? 'Rebuilt for v4' : 'Featured cabinet'} · {TAG_LABEL[g.tags[0]]}</span>
-        <h1>{words.slice(0, -1).join(' ')} <em>{words[words.length - 1]}</em></h1>
+        <span className="eyebrow">{g.isNew ? 'Rebuilt classic' : `Featured · ${TAG_LABEL[g.tags[0]]}`}</span>
+        <h2>{words.slice(0, -1).join(' ')} <em>{words[words.length - 1]}</em></h2>
         <p>{g.tagline} {g.how}</p>
         <div className="spot-meta">
           <span className="chip"><Clock size={12} />~{g.mins} min runs</span>
@@ -81,17 +87,20 @@ function Spotlight() {
       <Link href={`/play/${g.id}`} className="spot-art" key={`art-${g.id}`} aria-label={`Play ${g.title}`} tabIndex={-1}>
         <Poster id={g.id} title={g.title} eager />
       </Link>
-      <div className="spot-dots" role="tablist">
-        {FEATURED.map((id, k) => (
-          <button key={id} role="tab" aria-selected={k === i} aria-label={GAME_BY_ID[id].title} className={`spot-dot${k === i ? ' on' : k < i ? ' done' : ''}`} style={{ ['--dur' as string]: `${SLIDE}ms` }} onClick={() => setI(k)}>
-            <i key={k === i ? `${i}-${paused}` : undefined} />
+      <div className="spot-nav" role="group" aria-label="Choose a featured cabinet">
+        {!reduced && (
+          <button className="spot-hold" aria-pressed={stopped} aria-label="Pause rotation" title={stopped ? 'Resume rotation' : 'Pause rotation'} onClick={() => setStopped(s => !s)}>
+            {stopped ? <Play size={13} fill="currentColor" /> : <Pause size={13} fill="currentColor" />}
           </button>
-        ))}
-      </div>
-      <div className="spot-thumbs">
+        )}
         {FEATURED.map((id, k) => {
           const m = GAME_BY_ID[id];
-          return <button key={id} className={`spot-thumb${k === i ? ' on' : ''}`} style={{ ['--tc' as string]: m.color }} onClick={() => setI(k)} aria-label={m.title}><PixelIcon rows={m.icon} color={m.color} /></button>;
+          return (
+            <button key={id} className={`spot-thumb${k === i ? ' on' : ''}`} style={{ ['--tc' as string]: m.color, ['--dur' as string]: `${SLIDE}ms` }} onClick={() => setI(k)} aria-label={m.title} aria-current={k === i || undefined}>
+              <PixelIcon rows={m.icon} color={m.color} />
+              {k === i && !reduced && <i key={`${i}-${paused}`} />}
+            </button>
+          );
         })}
       </div>
     </section>
@@ -100,15 +109,15 @@ function Spotlight() {
 
 export default function HomeView() {
   const store = useArcadeStore();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const d = today();
-  const dmeta = GAME_BY_ID[d.id];
+  const mounted = useMounted();
+  const d = useToday();
+  const dmeta = d && GAME_BY_ID[d.id];
   const streak = streakOf(store);
-  const playedToday = store.daily.last === d.key;
-  const left = useCountdown();
+  const playedToday = !!d && playedOn(store, d.key);
   const lv = levelOf(mounted ? xpOf(store) : 0);
   const runs = Object.values(store.plays).reduce((a, b) => a + b, 0);
+  const fresh = Object.keys(store.plays).length === 0;
+  const goals = useMemo(() => nextGoals(store, 3), [store]);
   const golds = GAMES.filter(g => medalFor(store.best[g.id] ?? 0, g.medals) === 3).length;
   const achGot = ACHIEVEMENTS.filter(a => store.ach[a.id]).length;
 
@@ -123,28 +132,42 @@ export default function HomeView() {
 
   return (
     <div className="page" style={{ ['--c' as string]: '#8b5cf6' }}>
+      <header className="hello">
+        <h1>{!fresh ? `Welcome back${store.initials ? `, ${store.initials}` : ''}.` : 'The arcade in a browser tab.'}</h1>
+        <p>{!fresh
+          ? `${GAMES.filter(g => store.plays[g.id]).length} of ${GAMES.length} cabinets tried. Your scores are saved on this device.`
+          : `${GAMES.length} original games. Pick one, press Enter, play. No sign-up, and your scores stay on this device.`}</p>
+      </header>
+
       <Spotlight />
 
       <div className="dash">
-        <div className="card daily-card" style={{ ['--c' as string]: dmeta.color }}>
-          <Link href="/play/daily" aria-label={`Play daily challenge: ${dmeta.title}`}><Poster id={dmeta.id} title={dmeta.title} eager /></Link>
-          <div>
-            <span className="eyebrow" style={{ color: 'var(--gold)' }}>Daily challenge #{d.no}</span>
-            <h3>{dmeta.title}</h3>
-            <p>Same cabinet, same seed, for everyone today. {mounted && playedToday ? `Your best today: ${fmt(store.daily.scores[d.key] ?? 0)}.` : 'Play once to keep your streak alive.'}</p>
-            <div className="daily-row">
-              <div className="cd"><small>Resets in</small><b className="tnum">{left || '--:--:--'}</b></div>
-              <div className="cd">
-                <small>Streak</small>
-                <div className="streak" aria-label={`${streak} day streak`}>
-                  {Array.from({ length: 7 }, (_, k) => <i key={k} className={mounted && k < Math.min(streak, 7) ? 'on' : ''} />)}
-                  <em>{mounted ? streak : 0} days</em>
+        {d && dmeta ? (
+          <div className="card daily-card" style={{ ['--c' as string]: dmeta.color }}>
+            <Link href="/play/daily" aria-label={`Play daily challenge: ${dmeta.title}`} tabIndex={-1}><Poster id={dmeta.id} title={dmeta.title} eager /></Link>
+            <div>
+              <span className="eyebrow" style={{ color: 'var(--gold)' }}>Daily challenge #{d.no}</span>
+              <h3>{dmeta.title}</h3>
+              <p>Same cabinet, same seed, for everyone today. {playedToday ? `Your best today: ${fmt(store.daily.scores[d.key])}.` : streak > 0 ? `Play once to make it ${streak + 1} days in a row.` : 'Play once to start a streak.'}</p>
+              <div className="daily-row">
+                <div className="cd"><small>Resets at your midnight</small><Countdown /></div>
+                <div className="cd">
+                  <small>Streak</small>
+                  <div className="streak">
+                    {Array.from({ length: 7 }, (_, k) => <i key={k} className={k < Math.min(streak, 7) ? 'on' : ''} />)}
+                    <em>{streak} {streak === 1 ? 'day' : 'days'}</em>
+                  </div>
                 </div>
               </div>
+              <Link href="/play/daily" className="btn accent"><Flame size={16} />{playedToday ? 'Beat your score' : 'Play the daily'}</Link>
             </div>
-            <Link href="/play/daily" className="btn accent"><Flame size={16} />{mounted && playedToday ? 'Beat your score' : 'Play the daily'}</Link>
           </div>
-        </div>
+        ) : (
+          <div className="card daily-card" aria-hidden="true">
+            <div className="poster"><span className="poster-ph" /></div>
+            <div><span className="eyebrow" style={{ color: 'var(--gold)' }}>Daily challenge</span><h3>Dealing today&apos;s cabinet…</h3></div>
+          </div>
+        )}
 
         <Link href="/hall-of-fame" className="card me-card">
           <div className="me-top">
@@ -166,11 +189,28 @@ export default function HomeView() {
         </Link>
       </div>
 
+      <section className="goals" aria-labelledby="goals-h">
+        <div className="shelf-h"><div><h2 id="goals-h">{!fresh ? 'Within reach' : 'Start here'}</h2><p>{!fresh ? 'Your closest medals, and something you haven’t tried' : 'One or two keys, a couple of minutes each'}</p></div></div>
+        <ul>
+          {goals.map(g => (
+            <li key={g.href}>
+              <Link href={g.href} className="goal" style={{ ['--c' as string]: g.game.color }}>
+                <span className="mini"><PixelIcon rows={g.game.icon} color={g.game.color} /></span>
+                <span className="goal-t"><b>{g.title}</b><span>{g.detail}</span>
+                  {g.pct !== undefined ? <Bar pct={g.pct} /> : <span className="goal-k">{g.game.keys.slice(0, 2).map(([k, a]) => <span key={k}><Kc>{k}</Kc>{a}</span>)}</span>}
+                </span>
+                <ChevronRight size={16} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       {mounted && <Shelf title="Jump back in" sub="Pick up where you left off" games={shelves.recent} />}
-      <Shelf title="Rebuilt classics" sub="Ten golden-age genres, rebuilt from scratch with modern rules" games={shelves.rebuilt} more="/games" />
-      <Shelf title="Coffee break" sub="Runs under two minutes" games={shelves.quick} />
-      <Shelf title="Brains & puzzles" sub="Think fast, or think slow" games={shelves.brain} />
-      <Shelf title="Pure action" sub="Reflexes required" games={shelves.action} />
+      <Shelf title="Rebuilt classics" sub="Ten golden-age genres, rebuilt from scratch with modern rules" games={shelves.rebuilt} more="/games?f=new" />
+      <Shelf title="Coffee break" sub="Two minutes a run, or less" games={shelves.quick} more="/games?f=quick" />
+      <Shelf title="Brains & puzzles" sub="Think fast, or think slow" games={shelves.brain} more="/games?f=brain" />
+      <Shelf title="Pure action" sub="Reflexes required" games={shelves.action} more="/games?f=action" />
       <Shelf title="Versus, cards & keys" sub="Duel the machine, deal a hand, out-type the storm" games={shelves.versus} />
 
       <section className="office">

@@ -85,7 +85,7 @@ export default function AboutView() {
           <div className="creator-card rv">
             <div className="creator-photo">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/creator.jpg" alt="Ram Sharma" />
+              <img src="/creator.jpg" alt="Ram Sharma" loading="lazy" decoding="async" />
               <span className="p1">PLAYER 1</span>
             </div>
             <div className="creator-copy">

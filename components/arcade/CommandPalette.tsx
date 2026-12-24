@@ -35,7 +35,11 @@ export default function CommandPalette({ onClose, onBoss }: { onClose: () => voi
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
-  useEffect(() => { inputRef.current?.focus(); }, []);
+  useEffect(() => {
+    const before = document.activeElement;
+    inputRef.current?.focus();
+    return () => { if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true }); };
+  }, []);
 
   const go = (href: string) => { onClose(); router.push(href); };
 
@@ -75,6 +79,7 @@ export default function CommandPalette({ onClose, onBoss }: { onClose: () => voi
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(h - 1, 0)); }
     else if (e.key === 'Enter') { e.preventDefault(); run(items[hi]); }
     else if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+    else if (e.key === 'Tab') e.preventDefault(); // modal: the list is driven from the input
   };
 
   const firstCmd = items.findIndex(i => i.kind === 'cmd');
@@ -93,7 +98,7 @@ export default function CommandPalette({ onClose, onBoss }: { onClose: () => voi
               <li key={it.kind === 'game' ? it.g.id : it.id} role="presentation">
                 {i === 0 && it.kind === 'game' && <div className="pal-g">{q ? 'GAMES' : store.recent.length ? 'RECENT' : 'GAMES'}</div>}
                 {i === firstCmd && <div className="pal-g">COMMANDS</div>}
-                <button id={`pal-${i}`} role="option" aria-selected={i === hi} className={`pal-item${i === hi ? ' hi' : ''}`} onMouseMove={() => setHi(i)} onClick={() => run(it)}>
+                <button id={`pal-${i}`} role="option" tabIndex={-1} aria-selected={i === hi} className={`pal-item${i === hi ? ' hi' : ''}`} onMouseMove={() => setHi(i)} onClick={() => run(it)}>
                   {it.kind === 'game' ? (
                     <>
                       <span className="pal-ico" style={{ boxShadow: `inset 0 0 0 1px ${it.g.color}44` }}><PixelIcon rows={it.g.icon} color={it.g.color} /></span>

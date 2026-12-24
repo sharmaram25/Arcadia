@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "clean": "next clean",
     "typecheck": "tsc --noEmit",
+    "test": "tsc -p scripts/unit && node --test scripts/unit/run.cjs",
     "soak": "tsc -p scripts/soak && node scripts/soak/run.cjs"
   },
   "dependencies": {

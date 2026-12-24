@@ -26,7 +26,7 @@ export default function Shelf({ title, sub, games, more }: Props) {
 
   const page = (dir: number) => {
     const el = ref.current; if (!el) return;
-    el.scrollBy({ left: dir * el.clientWidth * 0.85, behavior: 'smooth' });
+    el.scrollBy({ left: dir * el.clientWidth * 0.85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
 
   if (!games.length) return null;

@@ -5,13 +5,15 @@ import { Volume2, Music, Sparkles, Tv, Vibrate } from 'lucide-react';
 import { getVolume, isMuted, onMuteChange, setMuted, setVolume } from '@/arcade/core/audio';
 import { music } from '@/arcade/core/music';
 import { setSetting, useArcadeStore } from '@/arcade/store';
+import { useReducedMotion } from './hooks';
 
-function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return <button className="switch" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
+function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return <button className="switch" role="switch" disabled={disabled} aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
 }
 
 export default function SettingsPanel({ onClose }: { onClose: () => void }) {
   const store = useArcadeStore();
+  const reduced = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
   const [muted, setM] = useState(isMuted());
   const [vol, setVol] = useState(getVolume());
@@ -24,7 +26,12 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
       const t = e.target as Node;
       if (ref.current && !ref.current.contains(t) && !(t as HTMLElement).closest?.('[aria-label="Settings"]')) onClose();
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { 
+      if (e.key !== 'Escape') return;
+      e.preventDefault(); // or the paused game behind us would take it as "resume"
+      onClose();
+      document.querySelector<HTMLElement>('[aria-label="Settings"]')?.focus();
+    };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
@@ -66,8 +73,8 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
       </div>
       <div className="set-row">
         <span className="set-ico"><Vibrate size={16} /></span>
-        <span className="set-t"><b>Screen shake &amp; flashes</b><small>Turn off for reduced motion</small></span>
-        <Switch on={s.shake} onChange={v => setSetting('shake', v)} label="Screen shake" />
+        <span className="set-t"><b>Screen shake &amp; flashes</b><small>{reduced ? 'Off: your system asks for reduced motion' : 'Turn off for reduced motion'}</small></span>
+        <Switch on={s.shake && !reduced} disabled={reduced} onChange={v => setSetting('shake', v)} label="Screen shake" />
       </div>
     </div>
   );

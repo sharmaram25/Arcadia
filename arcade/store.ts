@@ -37,136 +37,227 @@ const EMPTY: ArcadeData = {
   ach: {}, meta: { boss: 0, longest: 0 },
 };
 
+// ── Validation ──
+// Saves come from older builds, other tabs and the occasional curious player
+// with devtools open. Anything with the wrong shape is dropped field by field,
+// so one bad value never costs the rest of the save (or crashes every page).
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const obj = (v: unknown) => (isObj(v) ? v : {});
+const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback);
+const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))] : []);
+const cleanInitials = (v: unknown) => (typeof v === 'string' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) : '');
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function numbers(v: unknown, key?: RegExp) {
+  const out: Record<string, number> = {};
+  for (const [k, n] of Object.entries(obj(v))) {
+    if (typeof n === 'number' && Number.isFinite(n) && n >= 0 && (!key || key.test(k))) out[k] = n;
+  }
+  return out;
+}
+
+function tables(v: unknown) {
+  const out: Record<string, TableEntry[]> = {};
+  for (const [id, rows] of Object.entries(obj(v))) {
+    if (!Array.isArray(rows)) continue;
+    const ok = rows.filter(isObj).filter(r => num(r.s) > 0).map(r => ({ n: cleanInitials(r.n) || 'AAA', s: num(r.s), d: num(r.d) }));
+    if (ok.length) out[id] = ok.sort((a, b) => b.s - a.s).slice(0, 5);
+  }
+  return out;
+}
+
+/** Turns whatever was in storage into a complete, well-typed save. */
+export function normalize(raw: unknown): ArcadeData {
+  if (!isObj(raw)) return EMPTY;
+  const daily = obj(raw.daily), settings = obj(raw.settings), meta = obj(raw.meta);
+  const crt = bool(settings.crt, bool(raw.crt, true));
+  return {
+    ...raw, // keep fields a newer build may have added
+    v: 3,
+    best: numbers(raw.best),
+    plays: numbers(raw.plays),
+    seconds: numbers(raw.seconds),
+    tables: tables(raw.tables),
+    favs: ids(raw.favs),
+    recent: ids(raw.recent).slice(0, 8),
+    initials: cleanInitials(raw.initials),
+    daily: {
+      streak: Math.floor(num(daily.streak)),
+      last: typeof daily.last === 'string' && DAY.test(daily.last) ? daily.last : '',
+      scores: numbers(daily.scores, DAY),
+    },
+    crt,
+    settings: { crt, glow: bool(settings.glow, true), shake: bool(settings.shake, true) },
+    ach: numbers(raw.ach),
+    meta: { boss: num(meta.boss), longest: num(meta.longest) },
+  };
+}
+
+function parse(raw: string | null): ArcadeData {
+  if (!raw) return EMPTY;
+  try { return normalize(JSON.parse(raw)); } catch { return EMPTY; }
+}
+
+// ── Storage ──
 let data: ArcadeData = EMPTY;
 let loaded = false;
+/** The exact string `data` was last read from or written as. */
+let lastRaw: string | null = null;
+/** False once the browser has refused a read or write: progress is memory-only. */
+let saving = true;
 const subs = new Set<() => void>();
+const notify = () => subs.forEach(s => s());
 
-function load() {
-  if (loaded || typeof window === 'undefined') return;
+/**
+ * Adopt whatever is in storage if it changed under us. `storage` events arrive
+ * late (or not at all in a frozen tab), so every write re-syncs first;
+ * otherwise the slower tab would overwrite the other one's scores.
+ */
+function sync() {
+  if (typeof window === 'undefined') return;
+  let raw: string | null;
+  try { raw = localStorage.getItem(KEY); } catch { loaded = true; saving = false; return; }
+  if (loaded && raw === lastRaw) return;
   loaded = true;
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const p = JSON.parse(raw) as Partial<ArcadeData>;
-      data = {
-        ...EMPTY, ...p,
-        settings: { ...EMPTY.settings, crt: p.crt ?? true, ...(p.settings ?? {}) },
-        meta: { ...EMPTY.meta, ...(p.meta ?? {}) },
-        ach: p.ach ?? {},
-        daily: { ...EMPTY.daily, ...(p.daily ?? {}) },
-      };
-    }
-  } catch { /* private mode / corrupted: start fresh */ }
+  lastRaw = raw;
+  data = parse(raw);
 }
 
-function commit(next: ArcadeData) {
-  data = next;
-  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* quota / blocked */ }
-  subs.forEach(s => s());
+function commit(change: (d: ArcadeData) => ArcadeData) {
+  sync();
+  data = change(data);
+  const raw = JSON.stringify(data);
+  try { localStorage.setItem(KEY, raw); lastRaw = raw; saving = true; } catch { saving = false; }
+  notify();
 }
 
-export function getData() { load(); return data; }
+export function getData() { if (!loaded) sync(); return data; }
 
 const subscribe = (cb: () => void) => { subs.add(cb); return () => { subs.delete(cb); }; };
 export function useArcadeStore(): ArcadeData {
-  return useSyncExternalStore(subscribe, () => getData(), () => EMPTY);
+  return useSyncExternalStore(subscribe, getData, () => EMPTY);
 }
 
-// Cross-tab sync: scores earned in another tab show up here.
+/** False when the browser blocks storage (or is out of quota): scores vanish with the tab. */
+export function isSaving() { getData(); return saving; }
+export function useSaving() { return useSyncExternalStore(subscribe, isSaving, () => true); }
+
+// Cross-tab sync: scores earned (or site data cleared) in another tab show up here.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
-    if (e.key !== KEY) return;
-    loaded = false; load();
-    subs.forEach(s => s());
+    if (e.key !== KEY && e.key !== null) return;
+    sync();
+    notify();
   });
 }
 
-// ── Dates (local time; the daily resets at the viewer's midnight) ──
+// ── Dates ──
+// The daily contract: a day is the player's *local calendar date*, so the
+// challenge changes at their own midnight and everyone who plays on, say,
+// 25 December gets the same cabinet and seed. Day keys are 'YYYY-MM-DD', and
+// all arithmetic on them is calendar arithmetic: a local day can be 23 or 25
+// hours long, so subtracting 86 400 000 ms is wrong twice a year.
 export function dayKey(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+const utcOf = (key: string) => { const [y, m, d] = key.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+/** Calendar days from `a` to `b`. */
+export function daysBetween(a: string, b: string) { return Math.round((utcOf(b) - utcOf(a)) / 86_400_000); }
+export function addDays(key: string, n: number) { return new Date(utcOf(key) + n * 86_400_000).toISOString().slice(0, 10); }
+
 export function hashStr(s: string) {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return h >>> 0;
 }
 
-export interface RunResult { prevBest: number; isBest: boolean; rank: number; dailyBest?: boolean; xpBefore: number; xpAfter: number }
+export interface RunResult { prevBest: number; isBest: boolean; rank: number; dailyBest?: boolean; dailyPrev?: number; xpBefore: number; xpAfter: number }
 
-/** Records a finished run. rank is the 0-based top-5 slot it qualifies for, or -1. */
-export function recordRun(id: string, score: number, seconds: number, daily: boolean, medals?: readonly [number, number, number]): RunResult {
-  const d = getData();
-  const xpBefore = xpOf(d, medals ? { [id]: medals } : undefined);
-  const prevBest = d.best[id] ?? 0;
-  const table = d.tables[id] ?? [];
-  let rank = table.findIndex(e => score > e.s);
-  if (rank === -1 && table.length < 5) rank = table.length;
-  if (score <= 0) rank = -1;
+/**
+ * Credits a daily run to `day`, the challenge it was started on. A run that
+ * straddles midnight therefore still counts for the seed that was played.
+ */
+export function applyDaily(d: ArcadeData['daily'], day: string, score: number): ArcadeData['daily'] {
+  const scores = { ...d.scores, [day]: Math.max(d.scores[day] ?? 0, score) };
+  const gap = d.last ? daysBetween(d.last, day) : NaN;
+  if (gap === 0) return { ...d, scores };
+  // Finished late: a newer day was already counted (another tab, or a flight west).
+  if (gap === -1) return { ...d, scores };
+  return { streak: gap === 1 ? d.streak + 1 : 1, last: day, scores };
+}
 
-  const next: ArcadeData = {
-    ...d,
-    best: { ...d.best, [id]: Math.max(prevBest, score) },
-    plays: { ...d.plays, [id]: (d.plays[id] ?? 0) + 1 },
-    seconds: { ...d.seconds, [id]: (d.seconds[id] ?? 0) + seconds },
-    meta: { ...d.meta, longest: Math.max(d.meta.longest, seconds) },
-  };
-  let dailyBest: boolean | undefined;
-  if (daily) {
-    const today = dayKey();
-    const y = new Date(); y.setDate(y.getDate() - 1);
-    const streak = d.daily.last === today ? d.daily.streak : d.daily.last === dayKey(y) ? d.daily.streak + 1 : 1;
-    const prev = d.daily.scores[today] ?? 0;
-    dailyBest = score > prev;
-    next.daily = { streak, last: today, scores: { ...d.daily.scores, [today]: Math.max(prev, score) } };
-  }
-  commit(next);
-  return { prevBest, isBest: score > prevBest && score > 0, rank, dailyBest, xpBefore, xpAfter: xpOf(next, medals ? { [id]: medals } : undefined) };
+/** Records a finished run. `daily` is the day key for challenge runs, else null. rank is the 0-based top-5 slot it qualifies for, or -1. */
+export function recordRun(id: string, score: number, seconds: number, daily: string | null, medals?: readonly [number, number, number]): RunResult {
+  const extra = medals ? { [id]: medals } : undefined;
+  let res: RunResult | undefined;
+  commit((d) => {
+    const prevBest = d.best[id] ?? 0;
+    const table = d.tables[id] ?? [];
+    let rank = table.findIndex(e => score > e.s);
+    if (rank === -1 && table.length < 5) rank = table.length;
+    if (score <= 0) rank = -1;
+    const next: ArcadeData = {
+      ...d,
+      best: { ...d.best, [id]: Math.max(prevBest, score) },
+      plays: { ...d.plays, [id]: (d.plays[id] ?? 0) + 1 },
+      seconds: { ...d.seconds, [id]: (d.seconds[id] ?? 0) + seconds },
+      meta: { ...d.meta, longest: Math.max(d.meta.longest, seconds) },
+      daily: daily ? applyDaily(d.daily, daily, score) : d.daily,
+    };
+    const dailyPrev = daily ? d.daily.scores[daily] : undefined;
+    res = {
+      prevBest, isBest: score > prevBest && score > 0, rank,
+      dailyBest: daily ? score > (dailyPrev ?? 0) : undefined, dailyPrev,
+      xpBefore: xpOf(d, extra), xpAfter: xpOf(next, extra),
+    };
+    return next;
+  });
+  return res!;
 }
 
 export function addToTable(id: string, initials: string, score: number) {
-  const d = getData();
-  const t = [...(d.tables[id] ?? []), { n: initials, s: score, d: Date.now() }]
-    .sort((a, b) => b.s - a.s).slice(0, 5);
-  commit({ ...d, tables: { ...d.tables, [id]: t }, initials });
+  commit((d) => {
+    const t = [...(d.tables[id] ?? []), { n: initials, s: score, d: Date.now() }]
+      .sort((a, b) => b.s - a.s).slice(0, 5);
+    return { ...d, tables: { ...d.tables, [id]: t }, initials };
+  });
 }
 
 export function setInitials(n: string) {
-  commit({ ...getData(), initials: n.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) });
+  commit(d => ({ ...d, initials: cleanInitials(n) }));
 }
 
 export function touchRecent(id: string) {
-  const d = getData();
-  commit({ ...d, recent: [id, ...d.recent.filter(r => r !== id)].slice(0, 8) });
+  commit(d => ({ ...d, recent: [id, ...d.recent.filter(r => r !== id)].slice(0, 8) }));
 }
 
 export function toggleFav(id: string) {
-  const d = getData();
-  commit({ ...d, favs: d.favs.includes(id) ? d.favs.filter(f => f !== id) : [...d.favs, id] });
+  commit(d => ({ ...d, favs: d.favs.includes(id) ? d.favs.filter(f => f !== id) : [...d.favs, id] }));
 }
 
 export function setSetting<K extends keyof Settings>(k: K, v: Settings[K]) {
-  const d = getData();
-  commit({ ...d, settings: { ...d.settings, [k]: v }, crt: k === 'crt' ? (v as boolean) : d.crt });
+  commit(d => ({ ...d, settings: { ...d.settings, [k]: v }, crt: k === 'crt' ? (v as boolean) : d.crt }));
 }
 /** @deprecated use setSetting('crt', on) */
 export function setCrt(on: boolean) { setSetting('crt', on); }
 
 export function bumpMeta(k: keyof ArcadeData['meta'], by = 1) {
-  const d = getData();
-  commit({ ...d, meta: { ...d.meta, [k]: d.meta[k] + by } });
+  commit(d => ({ ...d, meta: { ...d.meta, [k]: d.meta[k] + by } }));
 }
 
-export function unlockMany(ids: string[]) {
-  if (!ids.length) return;
-  const d = getData();
+export function unlockMany(list: string[]) {
+  if (!list.length) return;
   const now = Date.now();
-  const ach = { ...d.ach };
-  ids.forEach(id => { if (!ach[id]) ach[id] = now; });
-  commit({ ...d, ach });
+  commit((d) => {
+    const ach = { ...d.ach };
+    list.forEach(id => { if (!ach[id]) ach[id] = now; });
+    return { ...d, ach };
+  });
 }
 
 export function resetAll() {
-  commit({ ...EMPTY, settings: getData().settings });
+  commit(d => ({ ...EMPTY, settings: d.settings, crt: d.crt }));
 }
 
 export function medalFor(score: number, m: readonly [number, number, number]): 0 | 1 | 2 | 3 {

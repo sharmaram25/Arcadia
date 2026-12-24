@@ -32,6 +32,10 @@ export interface RunnerOpts {
   onScore: (score: number) => void;
   onEnd: (score: number, info: EndInfo, seconds: number) => void;
   onPadStart?: () => void;
+  /** The controller vanished mid-run (flat battery, unplugged). */
+  onPadLost?: () => void;
+  /** The game threw. The loop has stopped; restart() is safe to call. */
+  onCrash?: (e: unknown) => void;
   onIntensity?: (v: number) => void;
 }
 
@@ -50,7 +54,7 @@ function canFilter() {
 
 /**
  * Drives a single game: fixed-timestep simulation, DPR-aware canvas, input
- * routing (keyboard, pointer, touch, gamepad), pause semantics and the shared
+ * routing (keyboard, pointer, gamepad), pause semantics and the shared
  * "feel" layer — trauma shake, hit-stop, slow-mo, flash and a bloom pass.
  * When paused the rAF loop is fully stopped, so an idle tab costs zero CPU.
  */
@@ -69,6 +73,10 @@ export class Runner {
   private displayScale = 1;
   private rnd: () => number;
   private disposed = false;
+  private crashed = false;
+  private padSeen = false;
+  /** Pad buttons still down from the menu that (re)started play; ignored until released. */
+  private padStale = new Set<Btn>();
 
   // feel
   private trauma = 0;
@@ -139,10 +147,24 @@ export class Runner {
     this.opts.onScore(0);
   }
 
-  restart(best?: number) {
-    if (best !== undefined) this.opts.best = best;
-    this.boot();
+  /** Fresh run. Daily runs pass the same seed again; free play passes a new one. */
+  restart(o: { best?: number; seed?: number } = {}) {
+    if (this.disposed) return;
+    if (o.best !== undefined) this.opts.best = o.best;
+    if (o.seed !== undefined) this.opts.seed = o.seed;
+    this.crashed = false;
+    try { this.boot(); } catch (e) { this.crash(e); return; }
     this.resume();
+  }
+
+  /** A throw inside rAF would otherwise just freeze the picture with the UI still saying "playing". */
+  private crash(e: unknown) {
+    this.crashed = true;
+    this.paused = true;
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    console.error(e);
+    this.opts.onCrash?.(e);
   }
 
   setFx(o: { glow?: number; shake?: number }) {
@@ -181,6 +203,12 @@ export class Runner {
   }
 
   resume() {
+    if (this.disposed || this.crashed) return;
+    if (this.paused) {
+      const s = pollPad();
+      this.padSeen = s.connected;
+      this.padStale = new Set(BTNS.filter(b => s.btn[b]));
+    }
     this.paused = false;
     this.kick();
   }
@@ -197,18 +225,38 @@ export class Runner {
 
   private pollPad() {
     const s = pollPad();
-    if (!s.connected) return;
-    for (const b of BTNS) this.input.sourceSet('pad', b, s.btn[b]);
+    if (!s.connected) {
+      if (!this.padSeen) return;
+      // Whatever it was holding would otherwise stay held forever.
+      this.padSeen = false;
+      for (const b of BTNS) this.input.padSet(b, false);
+      if (!this.ended) this.opts.onPadLost?.();
+      return;
+    }
+    this.padSeen = true;
+    for (const b of BTNS) {
+      if (this.padStale.has(b)) { if (!s.btn[b]) this.padStale.delete(b); continue; }
+      this.input.padSet(b, s.btn[b]);
+    }
     if (s.hit.has('start')) this.opts.onPadStart?.();
   }
 
   private frame = (now: number) => {
     this.raf = 0;
     if (this.paused || this.disposed) return;
+    try { this.tick(now); } catch (e) { this.crash(e); return; }
+    // tick() may have paused or torn us down (controller lost, game over → navigation)
+    if (!this.paused && !this.disposed) this.kickNext();
+  };
+
+  private kickNext() { if (!this.raf) this.raf = requestAnimationFrame(this.frame); }
+
+  private tick(now: number) {
     const t0 = performance.now();
     const real = Math.min((now - this.last) / 1000, 0.25);
     this.last = now;
     this.pollPad();
+    if (this.paused) return;
 
     if (this.freeze > 0) { this.freeze -= real; }
     else {
@@ -236,10 +284,10 @@ export class Runner {
       if (this.workEma > 10 || real > 0.04) this.slowFrames++; else this.slowFrames = Math.max(0, this.slowFrames - 2);
       if (this.slowFrames > 120) this.lowFx = true;
     }
-    this.raf = requestAnimationFrame(this.frame);
-  };
+  }
 
   private draw(real: number) {
+    if (this.crashed || !this.game) return;
     const g = this.ctx;
     const { w, h } = this.opts;
     const k = this.k;
@@ -318,9 +366,15 @@ export class Runner {
 
   // ── DOM wiring ────────────────────────────────────────────────
   private onKeyDown = (e: KeyboardEvent) => {
-    if (this.paused || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.paused || this.ended || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    if (e.code === 'Enter' || e.code === 'Space') {
+      // A control the player tabbed to keeps its own activation keys.
+      if (t?.closest?.('button, a')) return;
+      // Still held from "press Enter to start": not a jump, a shot or a hard drop.
+      if (e.repeat && !this.input.isHeld(e.code)) { e.preventDefault(); return; }
+    }
     if (this.input.keyDown(e.code, e.key)) e.preventDefault();
   };
   private onKeyUp = (e: KeyboardEvent) => this.input.keyUp(e.code);

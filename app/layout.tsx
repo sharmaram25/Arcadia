@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono, Press_Start_2P, Unbounded } from 'next/font/google';
 import { GAMES } from '@/arcade/catalog';
+import DesktopOnly from '@/components/DesktopOnly';
 import './globals.css';
 
 // Unbounded for display, Geist for the interface, Press Start 2P only where an
@@ -39,7 +40,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${display.variable} ${pixel.variable} ${code.variable} ${ui.variable}`}>
-      <body>{children}</body>
+      <body><DesktopOnly games={N}>{children}</DesktopOnly></body>
     </html>
   );
 }

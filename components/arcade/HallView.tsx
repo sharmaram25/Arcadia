@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { Gamepad2, Clock, Flame, Medal, Trophy, Check } from 'lucide-react';
-import { GAMES } from '@/arcade/catalog';
-import { getData, levelOf, medalFor, resetAll, setInitials, useArcadeStore, xpOf } from '@/arcade/store';
+import { GAMES, GAME_BY_ID } from '@/arcade/catalog';
+import { getData, levelOf, medalFor, resetAll, setInitials, useArcadeStore, useSaving, xpOf } from '@/arcade/store';
 import { ACHIEVEMENTS, ACH_TOTAL_PTS } from '@/arcade/achievements';
-import { streakOf } from '@/arcade/daily';
+import { dailyLog, streakOf } from '@/arcade/daily';
+import { useMounted, useToday } from './hooks';
 import { AchIcon, Bar, Medals, PixelIcon, fmt, fmtDur } from './bits';
 import { toast } from './Shell';
 
@@ -14,10 +15,13 @@ const MEDAL_NAME = ['Bronze', 'Silver', 'Gold'];
 
 export default function HallView() {
   const store = useArcadeStore();
-  const [mounted, setMounted] = useState(false);
-  const [name, setName] = useState('');
+  const mounted = useMounted();
+  const saving = useSaving();
+  const today = useToday();
+  /** What is being typed; null means "show what's saved". */
+  const [draft, setDraft] = useState<string | null>(null);
+  const name = draft ?? store.initials;
   const [achFilter, setAchFilter] = useState<'all' | 'got' | 'locked'>('all');
-  useEffect(() => { setMounted(true); setName(getData().initials); }, []);
 
   const runs = Object.values(store.plays).reduce((a, b) => a + b, 0);
   const secs = Object.values(store.seconds).reduce((a, b) => a + b, 0);
@@ -34,6 +38,7 @@ export default function HallView() {
 
   const saveName = () => {
     const n = name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
+    setDraft(null);
     if (n === getData().initials) return;
     setInitials(n);
     toast(n ? `Initials set to ${n}` : 'Initials cleared');
@@ -53,10 +58,12 @@ export default function HallView() {
           </div>
         </div>
         <div className="initials-edit">
-          <label className="sr" htmlFor="ini">Initials</label>
-          <input id="ini" value={name} maxLength={3} placeholder="AAA" onChange={e => setName(e.target.value.toUpperCase())} onBlur={saveName} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+          <label htmlFor="ini">Your initials</label>
+          <input id="ini" value={name} maxLength={3} placeholder="AAA" onChange={e => setDraft(e.target.value.toUpperCase())} onBlur={saveName} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
         </div>
       </section>
+
+      {!saving && <p className="notice" role="alert"><b>Progress is not being saved.</b> This browser is blocking site storage, so everything here disappears when the tab closes. Allow storage for this site, or leave private browsing, to keep it.</p>}
 
       <section className="tiles">
         <div className="tile"><small><Gamepad2 size={13} />Runs</small><b className="tnum">{mounted ? fmt(runs) : 0}</b></div>
@@ -70,6 +77,26 @@ export default function HallView() {
           </div>
         </div>
       </section>
+
+      {today && (
+        <section className="sec">
+          <div className="sec-title"><h2>Daily log</h2><p>Last 14 days · resets at your local midnight</p></div>
+          <ol className="dlog">
+            {dailyLog(store, today.key, 14).map((d) => {
+              const g = GAME_BY_ID[d.id], isToday = d.key === today.key, played = d.score !== null;
+              const body = (
+                <>
+                  <span className="dlog-d">{isToday ? 'Today' : new Date(`${d.key}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}</span>
+                  <PixelIcon rows={g.icon} color={played || isToday ? g.color : '#4a4a5e'} />
+                  <b>{g.title}</b>
+                  {d.score !== null ? <span className="dlog-s"><span className="tnum">{fmt(d.score)}</span><Medals n={medalFor(d.score, g.medals)} /></span> : <span className="dlog-s">{isToday ? 'Play now' : 'Not played'}</span>}
+                </>
+              );
+              return <li key={d.key} className={`${played ? 'got' : ''}${isToday ? ' now' : ''}`} style={{ ['--c' as string]: g.color }}>{isToday ? <Link href="/play/daily">{body}</Link> : <div>{body}</div>}</li>;
+            })}
+          </ol>
+        </section>
+      )}
 
       <section className="sec">
         <div className="sec-title">
@@ -137,7 +164,7 @@ export default function HallView() {
       <section className="sec">
         <div className="danger-zone">
           <div><b>Reset progress</b><p>Clears scores, medals, streaks and achievements on this device. Settings are kept.</p></div>
-          <button className="btn danger sm" onClick={() => { if (confirm('Erase all Arcadia progress on this device? This cannot be undone.')) { resetAll(); setName(''); toast('Progress reset'); } }}>Reset everything</button>
+          <button className="btn danger sm" onClick={() => { if (confirm('Erase all Arcadia progress on this device? This cannot be undone.')) { resetAll(); setDraft(null); toast('Progress reset'); } }}>Reset everything</button>
         </div>
       </section>
     </div>
